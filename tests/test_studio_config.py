@@ -158,7 +158,7 @@ class SetPrinterTests(SandboxedConfCase):
         messages = studio_config.set_printer(
             "Bambu Lab H2C 0.4 nozzle", self.fake_exe, SERIALS)
         text = " ".join(messages)
-        self.assertIn("printer set to Bambu Lab H2C 0.4 nozzle", text)
+        self.assertIn("В Studio выбран принтер Bambu Lab H2C 0.4 nozzle", text)
 
         path, content = self.read_conf_file()
         self.assert_valid_studio_format(content)
@@ -193,7 +193,7 @@ class SetPrinterTests(SandboxedConfCase):
         self.write_conf(data)
         messages = studio_config.set_printer(
             "Bambu Lab X1 Carbon 0.4 nozzle", self.fake_exe, SERIALS)
-        self.assertTrue(any("Device page" in m for m in messages))
+        self.assertTrue(any("странице «Устройство»" in m for m in messages))
         _path, content = self.read_conf_file()
         self.assert_valid_studio_format(content)
         parsed, _end = json.JSONDecoder().raw_decode(content)
@@ -205,7 +205,7 @@ class SetPrinterTests(SandboxedConfCase):
         before = studio_config.conf_path().read_bytes()
         messages = studio_config.set_printer(
             "Bambu Lab X1 Carbon 0.4 nozzle", self.fake_exe, SERIALS)
-        self.assertTrue(any("already set" in m for m in messages))
+        self.assertTrue(any("уже выбран" in m for m in messages))
         self.assertEqual(studio_config.conf_path().read_bytes(), before,
                          "a no-op must not rewrite the conf")
 
@@ -213,7 +213,7 @@ class SetPrinterTests(SandboxedConfCase):
         self.write_conf(conf_data_x1c())
         messages = studio_config.set_printer(
             "Bambu Lab H2C 0.4 nozzle", self.fake_exe, {})
-        self.assertTrue(any("No device serial known" in m
+        self.assertTrue(any("Серийный номер" in m
                             for m in messages))
 
     def test_an_unverified_conf_version_adds_a_caution(self):
@@ -222,7 +222,7 @@ class SetPrinterTests(SandboxedConfCase):
         self.write_conf(data)
         messages = studio_config.set_printer(
             "Bambu Lab H2C 0.4 nozzle", self.fake_exe, SERIALS)
-        self.assertTrue(any("not been verified" in m for m in messages),
+        self.assertTrue(any("ещё не сверялся" in m for m in messages),
                         "an unverified Studio version must add a "
                         "caution to the messages")
         # A caution, not a refusal: the switch itself still happened.
@@ -235,7 +235,7 @@ class SetPrinterTests(SandboxedConfCase):
         self.write_conf(data)
         messages = studio_config.set_printer(
             "Bambu Lab H2C 0.4 nozzle", self.fake_exe, SERIALS)
-        self.assertFalse(any("not been verified" in m for m in messages))
+        self.assertFalse(any("ещё не сверялся" in m for m in messages))
 
     def test_missing_conf_raises_with_guidance(self):
         with self.assertRaises(studio_config.StudioConfError):

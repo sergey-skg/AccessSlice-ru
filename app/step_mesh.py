@@ -120,10 +120,10 @@ def step_to_stl(step_path, stl_path):
     cascadio = load_kernel()
     if cascadio is None:
         raise ProjectError(
-            f"{step_path.name} is a STEP file, and the part of "
-            "AccessSlice that reads STEP files is missing from this "
-            "installation. Reinstall AccessSlice, or save the model as "
-            "an STL file in your design program and start from that.")
+            f"{step_path.name} — файл STEP, а часть AccessSlice, "
+            "которая читает файлы STEP, в этой установке отсутствует. "
+            "Переустановите AccessSlice или сохраните модель как файл "
+            "STL в программе проектирования и начните с него.")
     obj_path = stl_path.with_suffix(".obj")
     try:
         rc = cascadio.step_to_obj(
@@ -137,19 +137,19 @@ def step_to_stl(step_path, stl_path):
         detail = ""
     if rc != 0 or not obj_path.is_file():
         raise ProjectError(
-            f"{step_path.name} could not be read as a STEP model"
-            f"{detail}. The file may be damaged or not really a STEP "
-            "file. Try saving it again from your design program, or "
-            "save it as an STL file and start from that.")
+            f"{step_path.name} не удалось прочитать как модель STEP"
+            f"{detail}. Файл может быть повреждён или это не файл STEP. "
+            "Попробуйте сохранить его снова из программы проектирования "
+            "или сохраните как STL и начните с него.")
     try:
         vertices, triangles = read_obj(obj_path)
     finally:
         obj_path.unlink(missing_ok=True)
     if not triangles:
         raise ProjectError(
-            f"{step_path.name} was read, but it holds no solid shape "
-            "to print - it may contain only lines, points or a "
-            "drawing. Save the 3D part itself as STEP or STL.")
+            f"{step_path.name} прочитан, но в нём нет твёрдой формы "
+            "для печати — возможно, там только линии, точки или чертёж. "
+            "Сохраните саму объёмную деталь как STEP или STL.")
     write_binary_stl(vertices, triangles, stl_path)
     return stl_path
 

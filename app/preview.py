@@ -63,8 +63,7 @@ class PreviewCache:
             entry["seconds"] = round(time.monotonic() - entry["started"], 1)
             entry["status"] = "ready" if tp.layers else "failed"
             if not tp.layers:
-                entry["error"] = ("No layers were found in the G-code, so "
-                                  "there is nothing to preview.")
+                entry["error"] = ("В G-коде не найдены слои, поэтому предпросмотр недоступен.")
         except Exception as exc:  # any read failure is reported in words
             entry["error"] = str(exc) or exc.__class__.__name__
             entry["status"] = "failed"

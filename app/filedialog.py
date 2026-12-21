@@ -24,16 +24,16 @@ from ctypes import wintypes
 # kind -> (dialog title, [(filter name, "*.a;*.b")]). "All files" is
 # always added last, so nothing is ever unreachable.
 KINDS = {
-    "model": ("Choose the model file",
-              [("Model files (STL, STEP, OBJ, 3MF)",
+    "model": ("Выберите файл модели",
+              [("Файлы моделей (STL, STEP, OBJ, 3MF)",
                 "*.stl;*.step;*.stp;*.obj;*.3mf")]),
-    "project": ("Choose the project file",
-                [("Project files (3MF)", "*.3mf")]),
-    "gcode": ("Choose the print file",
-              [("Print files (G-code)", "*.gcode;*.bgcode;*.gcode.3mf")]),
-    "exe": ("Choose the slicer program",
-            [("Programs", "*.exe")]),
-    "folder": ("Choose the folder", []),
+    "project": ("Выберите файл проекта",
+                [("Файлы проектов (3MF)", "*.3mf")]),
+    "gcode": ("Выберите файл печати",
+              [("Файлы печати (G-код)", "*.gcode;*.bgcode;*.gcode.3mf")]),
+    "exe": ("Выберите программу слайсера",
+            [("Программы", "*.exe")]),
+    "folder": ("Выберите папку", []),
 }
 
 
@@ -44,7 +44,7 @@ class DialogUnavailable(Exception):
 def filter_string(filters):
     """The double-NUL-terminated filter list GetOpenFileNameW wants."""
     parts = []
-    for name, pattern in list(filters) + [("All files", "*.*")]:
+    for name, pattern in list(filters) + [("Все файлы", "*.*")]:
         parts += [name, pattern]
     return "\0".join(parts) + "\0\0"
 
@@ -122,7 +122,7 @@ def _choose_file(title, filters, initial):
     if ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(ofn)):
         return buffer.value
     if ctypes.windll.comdlg32.CommDlgExtendedError():
-        raise DialogUnavailable("the Open dialog could not be shown")
+        raise DialogUnavailable("не удалось открыть диалог выбора файла")
     return ""     # cancelled
 
 
@@ -150,8 +150,8 @@ def choose(kind, current=""):
     or "" when the person cancelled. Raises DialogUnavailable when no
     dialog can be shown."""
     if sys.platform != "win32":
-        raise DialogUnavailable("the Windows Open dialog needs Windows")
-    title, filters = KINDS.get(kind, ("Choose a file", []))
+        raise DialogUnavailable("диалог выбора файла доступен только в Windows")
+    title, filters = KINDS.get(kind, ("Выберите файл", []))
     # Both dialogs are COM-based and want a single-threaded apartment
     # on the thread that shows them (each request has its own thread).
     try:

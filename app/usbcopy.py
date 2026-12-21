@@ -30,13 +30,32 @@ from errors import ProjectError
 DRIVE_REMOVABLE = 2
 
 
+def _ru_word(n, one, few, many):
+    """Russian agreement: 1 байт, 2 байта, 5 байт; fractions use few."""
+    try:
+        number = abs(float(n))
+    except (TypeError, ValueError):
+        return many
+    if number != number or number == float("inf"):
+        return many
+    if abs(number - round(number)) > 1e-6:
+        return few
+    n_abs = int(round(number))
+    n10, n100 = n_abs % 10, n_abs % 100
+    if n10 == 1 and n100 != 11:
+        return one
+    if 2 <= n10 <= 4 and not 12 <= n100 <= 14:
+        return few
+    return many
+
+
 def _friendly_size(n):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if n < 1024 or unit == "TB":
-            return (f"{n:.0f} {unit}" if unit == "bytes"
+    for unit in ("байт", "КБ", "МБ", "ГБ", "ТБ"):
+        if n < 1024 or unit == "ТБ":
+            return (f"{n:.0f} {unit}" if unit == "байт"
                     else f"{n:.1f} {unit}")
         n /= 1024.0
-    return f"{n:.1f} TB"
+    return f"{n:.1f} ТБ"
 
 
 def removable_drives():
@@ -71,7 +90,7 @@ def removable_drives():
             continue
         name = label.value.strip()
         text = f"{root[:2]} ({name + ', ' if name else ''}" \
-               f"{_friendly_size(free.value)} free)"
+               f"{_friendly_size(free.value)} свободно)"
         found.append({"path": root, "label": name, "free": free.value,
                       "text": text})
     return found
@@ -86,9 +105,9 @@ def copy_to(out, target, extract=None):
     folder = Path(target)
     if not folder.is_dir():
         raise ProjectError(
-            f"{target} is not a folder that exists right now. If it "
-            "is a USB drive, check that it is plugged in, then reload "
-            "this page so the list is fresh. Nothing was copied.")
+            f"{target} сейчас не является существующей папкой. Если это "
+            "USB-накопитель, проверьте, что он подключён, затем обновите "
+            "эту страницу, чтобы список был свежим. Ничего не скопировано.")
     if extract is not None:
         _entry, data = extract(out)
         name = out.name
@@ -100,24 +119,25 @@ def copy_to(out, target, extract=None):
         try:
             dest.write_bytes(data)
         except OSError as e:
-            raise ProjectError(f"Could not write {dest}: {e}")
+            raise ProjectError(f"Не удалось записать {dest}: {e}")
         expected = len(data)
     else:
         dest = folder / out.name
         try:
             shutil.copy2(out, dest)
         except OSError as e:
-            raise ProjectError(f"Could not copy to {dest}: {e}")
+            raise ProjectError(f"Не удалось скопировать в {dest}: {e}")
         expected = out.stat().st_size
     try:
         actual = dest.stat().st_size
     except OSError as e:
-        raise ProjectError(f"The copy at {dest} could not be checked: {e}")
+        raise ProjectError(f"Копию в {dest} не удалось проверить: {e}")
     if actual != expected:
         raise ProjectError(
-            f"The copy at {dest} is {actual} bytes but the file is "
-            f"{expected} bytes - the drive may be full. Delete the "
-            "half copy and try another drive.")
+            f"Копия в {dest} занимает {actual} {_ru_word(actual, 'байт', 'байта', 'байт')}, "
+            f"а файл — {expected} {_ru_word(expected, 'байт', 'байта', 'байт')}. "
+            "Возможно, накопитель заполнен. Удалите "
+            "неполную копию и попробуйте другой накопитель.")
     return dest
 
 
@@ -125,23 +145,24 @@ def after_copy_note(target):
     """What to say after a copy: the eject reminder for drives."""
     t = str(target).strip()
     if len(t) <= 3 and t[1:2] == ":":
-        return ("Eject the drive before pulling it out, so the copy "
-                "is complete on it: in File Explorer, select the "
-                "drive and choose Eject from its context menu (the "
-                "Applications key), or use the Safely Remove Hardware "
-                "icon in the notification area (Windows key + B "
-                "reaches it). Then plug it into the printer.")
-    return "The file is complete and printable as it is."
+        return ("Извлеките накопитель, прежде чем вытаскивать его, чтобы "
+                "копия на нём была полной: в проводнике выберите "
+                "накопитель и команду «Извлечь» в его контекстном "
+                "меню (клавиша приложения) или значок «Безопасное "
+                "извлечение устройства» (Safely Remove Hardware) в области "
+                "уведомлений (клавиша Windows + B открывает её). Затем "
+                "подключите накопитель к принтеру.")
+    return "Файл полный и готов к печати как есть."
 
 
 def reveal(path):
     """Open File Explorer with the file selected."""
     path = Path(path)
     if sys.platform != "win32":
-        raise ProjectError("Showing the file in a file manager works "
-                           "on Windows only; the path is above.")
+        raise ProjectError("Показ файла в диспетчере файлов работает "
+                           "только в Windows; путь указан выше.")
     try:
         subprocess.Popen(["explorer.exe", f"/select,{path}"])
     except OSError as e:
-        raise ProjectError(f"File Explorer could not be opened ({e}). "
-                           f"The file is at {path}.")
+        raise ProjectError(f"Не удалось открыть проводник ({e}). "
+                           f"Файл находится здесь: {path}.")

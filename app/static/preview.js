@@ -48,8 +48,8 @@
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true });
   } catch (err) {
-    say("The preview picture could not start in this browser (no WebGL). " +
-        "The layer facts above still tell the whole story.");
+    say("Предварительный просмотр не запустился в этом браузере, " +
+        "потому что нет WebGL. Сведения о слоях выше по-прежнему описывают печать полностью.");
     return;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -206,30 +206,48 @@
 
   /* ----------------------------------------------------- the facts */
 
+  function ruUnit(n, one, few, many) {
+    var num = Number(n);
+    if (!isFinite(num)) return String(n);
+    var nearest = Math.round(num);
+    if (Math.abs(num - nearest) > 1e-6) return num + " " + few;
+    var n100 = Math.abs(nearest) % 100;
+    var n10 = n100 % 10;
+    var word = (n100 > 10 && n100 < 20) ? many
+      : (n10 === 1) ? one
+      : (n10 >= 2 && n10 <= 4) ? few
+      : many;
+    return nearest + " " + word;
+  }
+
   function minutesWords(min) {
     if (min === null || min === undefined) return "";
-    if (min < 60) return min + " minute" + (min === 1 ? "" : "s");
+    if (min < 60) return ruUnit(min, "минута", "минуты", "минут");
     var h = Math.floor(min / 60), m = min % 60;
-    return h + " hour" + (h === 1 ? "" : "s") + (m ? " " + m + " minute" + (m === 1 ? "" : "s") : "");
+    return ruUnit(h, "час", "часа", "часов") +
+      (m ? " " + ruUnit(m, "минута", "минуты", "минут") : "");
   }
 
   function mmWords(mm) {
-    return mm >= 1000 ? (mm / 1000).toFixed(1) + " m" : Math.round(mm) + " mm";
+    return mm >= 1000 ? (mm / 1000).toFixed(1) + " м" : Math.round(mm) + " мм";
   }
 
   function layerSentence(n) {
     var L = facts.layers[n - 1];
     if (!L) return "";
-    var s = "Layer " + n + " of " + facts.layer_count + ", top at " + L.z +
-      " mm, " + L.height + " mm thick.";
+    var s = "Слой " + n + " из " + facts.layer_count + ", верх на высоте " + L.z +
+      " мм, толщина " + L.height + " мм.";
     if (L.start_min !== null && L.start_min !== undefined) {
-      s += " Starts about " + (L.start_min === 0 ? "at the beginning" : minutesWords(L.start_min) + " into the print") + ".";
+      s += L.start_min === 0
+        ? " Начинается в начале печати."
+        : " Начинается примерно через " + minutesWords(L.start_min) + " после начала печати.";
     }
-    s += " " + L.segments + " moves: " + mmWords(L.extrusion_mm) + " of extrusion";
+    s += " " + ruUnit(L.segments, "перемещение", "перемещения", "перемещений") +
+      ": " + mmWords(L.extrusion_mm) + " выдавливания";
     if (L.features.length) {
-      s += " - " + L.features.map(function (f) { return f.name.toLowerCase() + " " + mmWords(f.mm); }).join(", ");
+      s += " — " + L.features.map(function (f) { return f.name.toLowerCase() + " " + mmWords(f.mm); }).join(", ");
     }
-    s += "; " + mmWords(L.travel_mm) + " of travel.";
+    s += "; " + mmWords(L.travel_mm) + " перемещений.";
     return s;
   }
 
@@ -289,18 +307,18 @@
     var el = document.getElementById(id);
     if (el) el.addEventListener("click", fn);
   }
-  on("preview-fit", function () { fit(); say("View fitted to the print."); });
+  on("preview-fit", function () { fit(); say("Вид подогнан под печать."); });
   on("preview-top", function () {
-    view.theta = -Math.PI / 2; view.phi = 0.02; applyCamera(); say("Viewing from above.");
+    view.theta = -Math.PI / 2; view.phi = 0.02; applyCamera(); say("Вид сверху.");
   });
   on("preview-front", function () {
-    view.theta = -Math.PI / 2; view.phi = Math.PI / 2 - 0.12; applyCamera(); say("Viewing from the front.");
+    view.theta = -Math.PI / 2; view.phi = Math.PI / 2 - 0.12; applyCamera(); say("Вид спереди.");
   });
   on("preview-angle", function () {
-    view.theta = -Math.PI / 2 + 0.55; view.phi = 0.95; applyCamera(); say("Viewing from the front left, above.");
+    view.theta = -Math.PI / 2 + 0.55; view.phi = 0.95; applyCamera(); say("Вид спереди слева, сверху.");
   });
-  on("preview-zoom-in", function () { view.dist *= 0.75; applyCamera(); say("Zoomed in."); });
-  on("preview-zoom-out", function () { view.dist *= 1.33; applyCamera(); say("Zoomed out."); });
+  on("preview-zoom-in", function () { view.dist *= 0.75; applyCamera(); say("Вид приближен."); });
+  on("preview-zoom-out", function () { view.dist *= 1.33; applyCamera(); say("Вид отдалён."); });
 
   if (slider) {
     slider.addEventListener("input", function () { setLayer(parseInt(slider.value, 10), false); });
@@ -329,7 +347,7 @@
   /* ------------------------------------------------------- loading */
 
   var q = "?plate=" + encodeURIComponent(plate);
-  say("Loading the preview.");
+  say("Загружается предварительный просмотр.");
   fetch("/api/toolpath-facts" + q).then(function (r) { return r.json(); }).then(function (f) {
     if (f.error) { say(f.error); return; }
     facts = f;
@@ -357,17 +375,25 @@
           i += 1;
         }
         if (i < layers.length) {
-          say("Drawing layers: " + i + " of " + layers.length + ".");
+          say("Рисуются слои: " + i + " из " + layers.length + ".");
           setTimeout(step, 0);
         } else {
           applyTop();
-          say("Preview ready: " + layers.length + " layers drawn" +
-              (facts.travel_drawn ? "" : "; travel moves left out on this big print") + ".");
+          var nearest = Math.round(Number(layers.length));
+          var n100 = Math.abs(nearest) % 100;
+          var n10 = n100 % 10;
+          var drawn = (n100 > 10 && n100 < 20) ? "нарисовано"
+            : (n10 === 1) ? "нарисован"
+            : (n10 >= 2 && n10 <= 4) ? "нарисованы"
+            : "нарисовано";
+          say("Предварительный просмотр готов: " +
+              ruUnit(layers.length, "слой", "слоя", "слоёв") + " " + drawn +
+              (facts.travel_drawn ? "" : "; перемещения без выдавливания не показаны — печать слишком большая") + ".");
         }
       }
       step();
     });
   }).catch(function () {
-    say("The preview could not load its data - is AccessSlice still running?");
+    say("Не удалось загрузить данные предварительного просмотра — AccessSlice ещё работает?");
   });
 })();

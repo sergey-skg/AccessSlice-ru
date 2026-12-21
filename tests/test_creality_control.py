@@ -120,7 +120,7 @@ class DirectActionTableTests(unittest.TestCase):
         self.assertEqual(_params("gcode", gcode="M114\n\nM115"),
                          [{"gcodeCmd": "M114"}, {"gcodeCmd": "M115"}])
         self.assertEqual(_params("snippet",
-                                 snippet="Report current position (M114)"),
+                                 snippet="Сообщить текущее положение (M114)"),
                          [{"gcodeCmd": "M114"}])
         # The beep stays buildable (the action table is shared) but is
         # off the K-series page: the K2 Plus made no sound (2026-09-15).
@@ -131,11 +131,11 @@ class DirectActionTableTests(unittest.TestCase):
     def test_names_and_refusals(self):
         name, steps = pc.build_direct_action(
             "cfs-feed", _fields(slot="3"), creality_lan)
-        self.assertEqual(name, "Load filament from CFS slot D")
+        self.assertEqual(name, "Загрузить филамент из слота D в блоке CFS")
         self.assertEqual(steps[0]["wait"], "feeding")
         name, _steps = pc.build_direct_action(
             "move", _fields(go="Y-", step="1"), creality_lan, position=AT)
-        self.assertEqual(name, "Move Y 1 mm forward")
+        self.assertEqual(name, "Переместить ось Y на 1 мм (вперёд)")
         with self.assertRaises(ProjectError) as ctx:
             pc.build_direct_action("nozzle", _fields(temp="400"),
                                    creality_lan)
@@ -216,9 +216,9 @@ class LanCallsTests(unittest.TestCase):
             "fanAuxiliary": 0, "curPosition": "X1 Y2 Z3",
             "curFeedratePct": 150, "curFlowratePct": 100})
         self.assertEqual(lines, [
-            "Chamber target 40 degrees.", "Light on.",
-            "Fans: model fan 100 percent, side fan 0 percent.",
-            "Head at X 1, Y 2, Z 3.", "Speed 150 percent."])
+            "Целевая температура камеры: 40 °C.", "Освещение: включено.",
+            "Вентиляторы: вентилятор модели: 100 процентов, боковой вентилятор: 0 процентов.",
+            "Положение головки: X 1, Y 2, Z 3.", "Скорость печати: 150 процентов."])
         self.assertEqual(creality_lan.control_lines({}), [])
 
     def test_files_list_and_delete(self):
@@ -276,9 +276,8 @@ class DirectJobTests(unittest.TestCase):
         self.assertTrue(self.wait(job))
         self.assertEqual(job.result, "finished", job.events)
         messages = [e["message"] for e in job.events]
-        self.assertIn("Sent: nozzle to 260 degrees.", messages)
-        self.assertIn("The printer reports the nozzle target as 260 "
-                      "degrees.", messages)
+        self.assertIn("Отправлено: Температура сопла: 260 °C.", messages)
+        self.assertIn("Принтер сообщает целевую температуру (сопло): 260 °C.", messages)
         self.assertIn("The printer reports the bed target as 100 degrees.",
                       messages)
         self.assertEqual(self.fake.status["targetNozzleTemp"], 260)
@@ -294,8 +293,8 @@ class DirectJobTests(unittest.TestCase):
         self.assertTrue(self.wait(job))
         self.assertEqual(job.result, "finished", job.events)
         messages = " ".join(e["message"] for e in job.events)
-        self.assertIn("Sent: home X Y Z.", messages)
-        self.assertIn("Head now at X 175.5, Y 175.8, Z 8.", messages)
+        self.assertIn("Отправлено: Установить начальное положение осей: X Y Z.", messages)
+        self.assertIn("Головка находится в точке X 175.5, Y 175.8, Z 8.", messages)
 
     def test_an_idle_printer_is_not_busy_so_a_home_does_not_wait(self):
         # State 0 is the K2 Plus's idle state (seen live 2026-09-15);
@@ -318,7 +317,7 @@ class DirectJobTests(unittest.TestCase):
         job = self.run_job("gcode", gcode="\n".join(["M114"] * 30))
         with self.assertRaises(ProjectError) as ctx:
             self.run_job("beep", current=job)
-        self.assertIn("still running", str(ctx.exception))
+        self.assertIn("ещё выполняется", str(ctx.exception))
         self.assertTrue(self.wait(job))
         self.assertEqual(self.fake.gcodes[-1], "M114")
 
@@ -424,10 +423,10 @@ class ControlPagesDirectTests(unittest.TestCase):
         self.assertIn('href="/printer/control"', body)
         status, body, _l = self.get("/printer/control")
         self.assertEqual(status, 200)
-        for heading in ("Connection", "The printer now", "The command",
-                        "The print job now", "Preheat", "Filament",
-                        "Move", "Temperature and fans",
-                        "Printer settings and lights", "Any G-code"):
+        for heading in ("Подключение", "Принтер сейчас", "Команда",
+                        "Текущее задание печати", "Преднагрев", "Филамент",
+                        "Перемещение", "Температура и вентиляторы",
+                        "Настройки принтера и свет", "Произвольный G-код"):
             self.assertIn(f"<h2>{heading}</h2>", body, heading)
         self.assertNotIn("<h2>Calibration</h2>", body)
         self.assertNotIn('id="control-key"', body)
@@ -451,39 +450,39 @@ class ControlPagesDirectTests(unittest.TestCase):
         self.assertIn("Set the side (auxiliary) fan", body)
         self.assertIn("Set the print speed", body)
         self.assertNotIn('action="/printer/control/load"', body)
-        self.assertIn("Commands go straight to the printer", body)
+        self.assertIn("Команды идут прямо на принтер", body)
         self.assertIn("The printer is printing.", body)
 
     def test_the_connection_form_without_a_password(self):
         path, msg = self.post("/printer/connection", ip=H.fake.ws_address())
         self.assertEqual(path, "/printer/control")
         self.assertIn("Creality K series", msg)
-        self.assertIn("The address is remembered", msg)
+        self.assertIn("Адрес сохранён", msg)
 
     def test_a_light_on_followed_to_done(self):
         path, msg = self.post("/printer/control/lights-on")
         self.assertEqual(path, "/printer/control")
-        self.assertIn("Sent: Light on", msg)
+        self.assertIn("Отправлено: Включить освещение", msg)
         data = self.wait_done()
         self.assertEqual(data["result"], "finished", data["events"])
         messages = [e["message"] for e in data["events"]]
-        self.assertIn("Sent: light on.", messages)
+        self.assertIn("Отправлено: Включить освещение.", messages)
         self.assertIn("The printer reports the light on.", messages)
         self.assertEqual(H.fake.status["lightSw"], 1)
         status, body, _l = self.get("/printer/control")
         self.assertIn("Last command: Light on", body)
-        self.assertIn("Light on.", body)          # the status line
+        self.assertIn("Освещение: включено.", body)          # the status line
 
     def test_live_z_and_a_move(self):
         H.fake.status["state"] = 0       # idle: moves are refused mid-print
         self.addCleanup(H.fake.status.__setitem__, "state", 1)
         path, msg = self.post("/printer/control/zoffset", step="0.02",
                               direction="closer")
-        self.assertIn("Sent: Nozzle 0.02 mm closer to the bed", msg)
+        self.assertIn("Отправлено: Сопло на 0.02 мм ближе к столу", msg)
         self.wait_done()
         self.assertEqual(H.fake.zoffsets[-1], "-0.02")
         path, msg = self.post("/printer/control/move", step="10", go="X+")
-        self.assertIn("Sent: Move X 10 mm right", msg)
+        self.assertIn("Отправлено: Переместить ось X на 10 мм (вправо)", msg)
         data = self.wait_done()
         self.assertIn("Head now at X 185.5, Y 175.8, Z 8.",
                       [e["message"] for e in data["events"]])
@@ -523,10 +522,10 @@ class ControlPagesDirectTests(unittest.TestCase):
         H.fake.status["curPosition"] = "X:0.00 Y:0.00 Z:0.00"
         H.fake.homes.clear()
         path, msg = self.post("/printer/control/home", axes="")
-        self.assertIn("Sent: Home all axes", msg)
+        self.assertIn("Отправлено: Домой по всем осям", msg)
         data = self.wait_done()
         self.assertEqual(data["result"], "failed", data["events"])
-        self.assertIn("Stopped before the home: the printer did not lift "
+        self.assertIn("Остановка перед установкой начального положения: принтер не поднял сопло "
                       "the nozzle", data["events"][-1]["message"])
         self.assertEqual(H.fake.homes, [])
         path, msg = self.post("/printer/control/home", axes="",
@@ -538,17 +537,17 @@ class ControlPagesDirectTests(unittest.TestCase):
     def test_pause_stop_and_a_refusal_while_idle(self):
         H.fake.status["state"] = 1
         path, msg = self.post("/printer/control/pause")
-        self.assertIn("paused", msg)
+        self.assertIn("Печать приостановлена", msg)
         self.assertEqual(H.fake.status["state"], 5)
         path, msg = self.post("/printer/control/resume")
         self.assertIn("resumed", msg)
         path, msg = self.post("/printer/control/stop")
-        self.assertIn("Tick the confirmation", msg)
+        self.assertIn("Установите флажок подтверждения", msg)
         path, msg = self.post("/printer/control/stop", confirm="yes")
         self.assertIn("stopped", msg)
         self.assertEqual(H.fake.status["state"], 4)
         path, msg = self.post("/printer/control/pause")
-        self.assertIn("no running print to pause", msg)
+        self.assertIn("нет активного задания, которое можно приостановить", msg)
 
     def test_the_files_page_names_the_printers_paths(self):
         creality_lan.upload_gcode(H.fake.http_address(), "cube.gcode",
@@ -561,7 +560,7 @@ class ControlPagesDirectTests(unittest.TestCase):
         path, msg = self.post("/printer/files/delete",
                               path="/mnt/UDISK/printer_data/gcodes/cube.gcode",
                               confirm="yes")
-        self.assertIn("Deleted", msg)
+        self.assertIn("удалён с принтера", msg)
         self.assertEqual(H.fake.deleted[-1],
                          "/mnt/UDISK/printer_data/gcodes/cube.gcode")
 

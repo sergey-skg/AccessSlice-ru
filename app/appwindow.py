@@ -60,7 +60,7 @@ def pick_port(ports=PREFERRED_PORTS):
             if s.connect_ex(("127.0.0.1", port)) != 0:
                 return port
     raise NoFreePort(
-        "AccessSlice could not find a free port. Is it already running?")
+        "Не удалось найти свободный порт. Возможно, AccessSlice уже запущен.")
 
 
 def start_server(port):
@@ -106,7 +106,7 @@ def close_for_update():
         for window in list(webview.windows):
             window.destroy()
     except Exception as e:  # noqa: BLE001 - the exit below still runs
-        diagnostics.log(f"Closing the window for the update: {e}")
+        diagnostics.log(f"Закрытие окна для установки обновления: {e}")
     threading.Timer(3.0, lambda: os._exit(0)).start()
 
 
@@ -118,23 +118,24 @@ def message_box(text, title=WINDOW_TITLE):
         # Not Windows (a developer elsewhere): print instead and wait.
         print(text)
         try:
-            input("Press Enter to close AccessSlice. ")
+            input("Нажмите Enter, чтобы закрыть AccessSlice. ")
         except EOFError:
             pass
 
 
 def browser_fallback(url, reason):
     """No window could open: the browser instead, kept alive by a box."""
-    diagnostics.log(f"App window unavailable ({reason}); "
-                    f"opened the browser on {url} instead")
+    diagnostics.log(f"Окно приложения недоступно ({reason}); "
+                    f"вместо него открыт браузер по адресу {url}")
     webbrowser.open(url)
     message_box(
-        "AccessSlice could not open its own window on this computer, "
-        "so it has opened in your web browser instead.\n\n"
-        f"If the browser did not open, go to {url}\n\n"
-        "Keep this message open while you work. Press OK when you are "
-        "finished with AccessSlice to close it.\n\n"
-        f"Reason: {reason}")
+        "Не удалось открыть собственное окно AccessSlice на этом компьютере, "
+        "поэтому программа открылась в вашем браузере.\n\n"
+        f"Если браузер не открылся, перейдите по адресу {url}\n\n"
+        "Не закрывайте это сообщение, пока вы работаете. Нажмите OK, "
+        "когда закончите работу с AccessSlice, чтобы закрыть программу."
+        "\n\n"
+        f"Причина: {reason}")
 
 
 def run(open_window_fn=open_window, fallback_fn=browser_fallback,
@@ -148,7 +149,7 @@ def run(open_window_fn=open_window, fallback_fn=browser_fallback,
     url = f"http://127.0.0.1:{port}/"
     httpd = start_server(port)
     updater.set_quit(close_for_update)
-    diagnostics.log(f"AccessSlice {VERSION} started as a window on {url}")
+    diagnostics.log(f"AccessSlice {VERSION} запущен в отдельном окне: {url}")
     online.count("app_starts")
     try:
         try:
@@ -157,7 +158,7 @@ def run(open_window_fn=open_window, fallback_fn=browser_fallback,
             fallback_fn(url, f"{type(e).__name__}: {e}")
     finally:
         stop_server(httpd)
-        diagnostics.log("AccessSlice window closed; server stopped")
+        diagnostics.log("Окно AccessSlice закрыто; сервер остановлен")
     return 0
 
 
@@ -169,8 +170,7 @@ def serve_only(port):
     that ships is what the suite exercises.
     """
     httpd = start_server(port)
-    diagnostics.log(f"AccessSlice {VERSION} serving without a window "
-                    f"on port {port}")
+    diagnostics.log(f"AccessSlice {VERSION} запущен без отдельного окна на порту {port}")
     try:
         threading.Event().wait()
     finally:
@@ -185,10 +185,10 @@ def main(argv=None):
     try:
         return run()
     except Exception as e:  # noqa: BLE001 - a windowed program has no console
-        diagnostics.log_exception("starting the app window", e)
+        diagnostics.log_exception("запуск окна приложения", e)
         message_box(
-            "AccessSlice could not start.\n\n"
+            "Не удалось запустить AccessSlice.\n\n"
             f"{type(e).__name__}: {e}\n\n"
-            "The details are in the diagnostics log:\n"
+            "Подробности записаны в журнале диагностики:\n"
             f"{diagnostics.log_path()}")
         return 1

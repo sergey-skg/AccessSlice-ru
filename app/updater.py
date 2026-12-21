@@ -87,7 +87,7 @@ def installer_path(version):
 
 def release_url(version):
     if online.parse_version(version) is None:
-        raise UpdateError(f"{version!r} is not a version number.")
+        raise UpdateError(f"Значение {version!r} не является номером версии.")
     return RELEASE_URL.format(version=version)
 
 
@@ -187,7 +187,7 @@ class Download:
         part = final.with_name(final.name + ".part")
         try:
             if self._opener is urllib.request.urlopen and online.offline():
-                raise UpdateError("AccessSlice is set to stay offline "
+                raise UpdateError("AccessSlice настроен для работы без подключения к интернету "
                                   "(ACCESSSLICE_OFFLINE)")
             final.parent.mkdir(parents=True, exist_ok=True)
             req = urllib.request.Request(
@@ -197,39 +197,35 @@ class Download:
                     open(part, "wb") as out:
                 where = getattr(resp, "url", self.url) or self.url
                 if not str(where).startswith("https://"):
-                    raise UpdateError("the download was redirected away "
-                                      "from a secure address")
+                    raise UpdateError("загрузка была перенаправлена на небезопасный адрес")
                 self.total = int(resp.headers.get("Content-Length") or 0)
                 if self.total > MAX_BYTES:
-                    raise UpdateError("the file is far larger than an "
-                                      "AccessSlice installer")
+                    raise UpdateError("размер файла значительно превышает размер установщика AccessSlice")
                 while True:
                     block = resp.read(CHUNK)
                     if not block:
                         break
                     self.done += len(block)
                     if self.done > MAX_BYTES:
-                        raise UpdateError("the file is far larger than "
-                                          "an AccessSlice installer")
+                        raise UpdateError("размер файла значительно превышает размер установщика AccessSlice")
                     digest.update(block)
                     out.write(block)
             if self.total and self.done != self.total:
-                raise UpdateError("the download stopped before the end")
+                raise UpdateError("загрузка не завершилась")
             if digest.hexdigest() != self.sha:
                 raise UpdateError(
-                    "the downloaded file is not the published installer "
-                    "(its fingerprint does not match), so it was deleted "
-                    "and will not be run")
+                    "скачанный файл не совпадает с опубликованным установщиком "
+                    "(контрольная сумма не совпадает). Файл удалён и не будет запущен")
             os.replace(part, final)
             self.path = final
             self.status = "ready"
-            diagnostics.log(f"Update {self.version} downloaded and "
-                            "verified")
+            diagnostics.log(f"Обновление {self.version} загружено и "
+                            "проверено")
         except Exception as e:  # noqa: BLE001 - every failure is told
             self.error = (str(e) if isinstance(e, UpdateError) else
-                          f"the download failed ({type(e).__name__}: {e})")
+                          f"ошибка загрузки ({type(e).__name__}: {e})")
             self.status = "failed"
-            diagnostics.log(f"Update {self.version} download failed: "
+            diagnostics.log(f"Не удалось загрузить обновление {self.version}: "
                             f"{self.error}")
             try:
                 part.unlink()
@@ -265,9 +261,9 @@ def progress_words(snap):
     """'34 of 81 MB downloaded' for the live region."""
     mb = 1024 * 1024
     if snap["total"]:
-        return (f"{snap['done'] / mb:.0f} of {snap['total'] / mb:.0f} MB "
-                "downloaded.")
-    return f"{snap['done'] / mb:.0f} MB downloaded."
+        return (f"Загружено {snap['done'] / mb:.0f} из "
+                f"{snap['total'] / mb:.0f} МБ.")
+    return f"Загружено {snap['done'] / mb:.0f} МБ."
 
 
 # ----------------------------------------------------------- install
@@ -289,12 +285,12 @@ def install(version, sha, launcher=None, quit_fn=None, delay=QUIT_DELAY_S):
     path = ready_installer(version, sha)
     if path is None:
         raise UpdateError(
-            "The downloaded installer is missing or has changed since it "
-            "was checked, so it was not started. Download it again.")
+            "Скачанный установщик отсутствует или изменился после проверки, "
+            "поэтому он не был запущен. Скачайте его ещё раз.")
     cmd = [str(path)] + INSTALLER_ARGS
     (launcher or _launch)(cmd)
-    diagnostics.log(f"Started the installer for {version}; AccessSlice "
-                    "closes now")
+    diagnostics.log(f"Запущен установщик версии {version}; "
+                    "AccessSlice закрывается")
     quitter = quit_fn or _quit or _default_quit
 
     def later():

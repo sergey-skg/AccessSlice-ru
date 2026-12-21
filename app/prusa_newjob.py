@@ -137,8 +137,8 @@ def config_from_donor(donor_path):
         text = entries[prusa_format.CONFIG_ENTRY].decode("utf-8")
     except (OSError, KeyError, UnicodeDecodeError) as e:
         raise ProjectError(
-            f"The settings of {Path(donor_path).name} could not be "
-            f"read ({e}).")
+            f"Настройки {Path(donor_path).name} прочитать не удалось "
+            f"({e}).")
     return prusa_format.parse_config(text)
 
 
@@ -156,13 +156,13 @@ def create_project(exe, donor_path, model_paths, target_path):
     models = [Path(m) for m in model_paths]
     for m in models:
         if not m.is_file():
-            raise ProjectError(f"The model file {m} was not found.")
+            raise ProjectError(f"Файл модели {m} не найден.")
     preset_printer = preset_donor_printer(donor_path)
     if preset_printer:
         header, settings = config_from_presets(exe, preset_printer)
     elif donor_path is None:
-        raise ProjectError("No settings source was given for the "
-                           "new project.")
+        raise ProjectError("Для нового проекта не указан источник "
+                           "настроек.")
     else:
         header, settings = config_from_donor(donor_path)
     size = prusa_format.bed_size(settings)
@@ -171,8 +171,7 @@ def create_project(exe, donor_path, model_paths, target_path):
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp_name = target.stem + ".building.3mf"
     cmd = build_export_command(exe, models, tmp_name, centre)
-    build_job.stage("PrusaSlicer is reading the model and building the "
-                    "project.")
+    build_job.stage("PrusaSlicer читает модель и собирает проект.")
     try:
         proc = build_job.run(cmd, cwd=str(out_dir), capture_output=True,
                              text=True, timeout=EXPORT_TIMEOUT_S,
@@ -182,21 +181,21 @@ def create_project(exe, donor_path, model_paths, target_path):
         raise
     except subprocess.TimeoutExpired:
         raise ProjectError(
-            "PrusaSlicer's engine was still building the project after "
-            f"{EXPORT_TIMEOUT_S // 60} minutes and was stopped. A very "
-            "detailed model can be too big to build; a model with fewer "
-            "triangles builds faster.")
+            "Движок PrusaSlicer всё ещё собирал проект спустя "
+            f"{EXPORT_TIMEOUT_S // 60} минут, и его остановили. Очень "
+            "подробная модель может быть слишком большой для сборки; "
+            "модель с меньшим числом треугольников собирается быстрее.")
     except (OSError, subprocess.SubprocessError) as e:
         raise ProjectError(
-            f"PrusaSlicer's engine could not be run to build the "
-            f"project ({e}). Check the slicer path in Settings.")
+            f"Не удалось запустить движок PrusaSlicer для сборки "
+            f"проекта ({e}). Проверьте путь к слайсеру в «Настройках».")
     tmp = out_dir / tmp_name
     if proc.returncode != 0 or not tmp.is_file():
         tail = [ln for ln in (proc.stdout or "").splitlines() if ln.strip()]
-        reason = tail[-1] if tail else f"exit code {proc.returncode}"
+        reason = tail[-1] if tail else f"код выхода {proc.returncode}"
         raise ProjectError(
-            f"PrusaSlicer's engine did not build the project: {reason}")
-    build_job.stage("Checking the built project.")
+            f"Движок PrusaSlicer не собрал проект: {reason}")
+    build_job.stage("Проверка собранного проекта.")
     try:
         entries = engine.load_entries(tmp)
         model_config = entries[prusa_format.MODEL_CONFIG_ENTRY].decode(
@@ -204,7 +203,7 @@ def create_project(exe, donor_path, model_paths, target_path):
     except (OSError, KeyError, UnicodeDecodeError) as e:
         tmp.unlink(missing_ok=True)
         raise ProjectError(
-            f"The built project could not be read back ({e}).")
+            f"Собранный проект не удалось прочитать обратно ({e}).")
     entries[prusa_format.MODEL_CONFIG_ENTRY] = \
         prusa_format.rename_objects_to_basenames(model_config).encode("utf-8")
     entries[prusa_format.CONFIG_ENTRY] = prusa_format.serialise_config(
@@ -215,15 +214,15 @@ def create_project(exe, donor_path, model_paths, target_path):
     if problems:
         target.unlink(missing_ok=True)
         raise ProjectError(
-            "The built project failed its check and was not kept: "
+            "Собранный проект не прошёл проверку и не сохранён: "
             + "; ".join(problems))
     names = ", ".join(m.name for m in models)
-    source = ("PrusaSlicer's own presets for "
-              f"{settings.get('printer_settings_id', 'the printer')}"
+    source = ("собственных пресетов PrusaSlicer для "
+              f"{settings.get('printer_settings_id', 'принтера')}"
               if preset_printer
-              else f"the settings of {Path(donor_path).name}")
-    return [f"Created {target.name} from {names} on {source}, placed "
-            "at the centre of the bed."]
+              else f"настроек {Path(donor_path).name}")
+    return [f"Создан {target.name} из {names} на основе {source}, "
+            "по центру стола."]
 
 
 def _verify(path, entries):
@@ -236,7 +235,7 @@ def _verify(path, entries):
             header, settings = prusa_format.parse_config(
                 z.read(prusa_format.CONFIG_ENTRY).decode("utf-8"))
             if "printer_settings_id" not in settings:
-                problems.append("the settings entry names no printer")
+                problems.append("в записи настроек не указан принтер")
     except Exception as e:
-        problems.append(f"could not re-read the project: {e}")
+        problems.append(f"не удалось перечитать проект: {e}")
     return problems

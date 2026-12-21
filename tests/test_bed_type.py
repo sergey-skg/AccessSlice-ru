@@ -76,8 +76,8 @@ class SessionTests(Case):
         self.assertEqual(choices["Supertack Plate"],
                          ["40", "60", "60", "40"])
         words = s.bed_temperature_words(choices["Cool Plate"])
-        self.assertIn("filament 1: 35 degrees C", words)
-        self.assertIn("filament 2: not suitable", words)
+        self.assertIn("филамент 1: 35 °C", words)
+        self.assertIn("филамент 2: не подходит", words)
 
     def test_no_choices_without_a_list(self):
         s = ProjectSession(self.project)
@@ -89,7 +89,7 @@ class SessionTests(Case):
         self.assertTrue(staged)
         self.assertEqual(note, "")
         change = s.pending[0]
-        self.assertEqual(change["label"], "Build plate type")
+        self.assertEqual(change["label"], "Тип печатного стола")
         self.assertEqual(change["new"], "Supertack Plate")
 
     def test_the_current_type_stages_nothing(self):
@@ -104,7 +104,7 @@ class SessionTests(Case):
         self.assertTrue(staged)
         # Filament 3 has no Cool Plate temperature either, but nothing
         # prints with it, so only filament 2 is named.
-        self.assertIn("Filament 2 has no bed temperature", note)
+        self.assertIn("Для филамента 2 не задана температура стола", note)
         self.assertNotIn("3", note)
 
     def test_unknown_values_are_refused(self):
@@ -132,8 +132,8 @@ class AdhesionTabTests(Case):
                                         settings_catalog.ADHESION)
         self.assertIn('<select id="f-bed_type" name="bed_type"', html)
         self.assertIn('<option value="Textured PEI Plate" selected>', html)
-        self.assertIn("Cool Plate SuperTack - bed filament 1: 40 degrees C",
-                      html)
+        self.assertIn("Холодный стол SuperTack — температура стола: "
+                      "филамент 1: 40 °C", html)
 
     def test_an_unoffered_current_value_is_kept_by_default(self):
         import settings_catalog
@@ -141,8 +141,8 @@ class AdhesionTabTests(Case):
         s.settings["curr_bed_type"] = "Textured Cool Plate"
         html = webui.render_curated_tab(s, "adhesion",
                                         settings_catalog.ADHESION)
-        self.assertIn('<option value="" selected>Current: Textured Cool '
-                      'Plate (keep it)</option>', html)
+        self.assertIn('<option value="" selected>Текущий: Textured Cool '
+                      'Plate (оставить)</option>', html)
 
     def test_other_tabs_do_not_show_it(self):
         import settings_catalog

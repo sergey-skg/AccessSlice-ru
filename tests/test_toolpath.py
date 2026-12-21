@@ -240,17 +240,17 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(len(f["layers"]), 6)
         self.assertEqual(f["layers"][0]["number"], 1)
         self.assertEqual(f["layers"][0]["start_min"], 6)
-        self.assertEqual(f["totals"][0]["name"], "Support")
+        self.assertEqual(f["totals"][0]["name"], "Поддержка")
         names = [k["name"] for k in f["kinds"]]
-        self.assertIn("Outer wall", names)
+        self.assertIn("Внешняя стенка", names)
         sentence = webui.layer_sentence(f, 1)
         self.assertTrue(sentence.startswith(
-            "Layer 1 of 6, top at 0.2 mm, 0.2 mm thick."))
-        self.assertIn("Starts about 6 minutes into the print.", sentence)
-        self.assertIn("of extrusion - support", sentence)
-        self.assertIn("of travel.", sentence)
-        self.assertEqual(toolpath.friendly_mm(2500), "2.5 m")
-        self.assertEqual(toolpath.friendly_mm(42.4), "42 mm")
+            "Слой 1 из 6, верх на 0.2 мм, толщина 0.2 мм."))
+        self.assertIn("Начинается примерно через 6 минут после начала печати.", sentence)
+        self.assertIn("Выдавливание: 4.0 м — поддержка 3.6 м", sentence)
+        self.assertIn("Перемещения без выдавливания: 1.0 м.", sentence)
+        self.assertEqual(toolpath.friendly_mm(2500), "2.5 м")
+        self.assertEqual(toolpath.friendly_mm(42.4), "42 мм")
 
     def test_plate_choice_inside_a_multi_plate_output(self):
         buf = io.BytesIO()
@@ -379,7 +379,7 @@ class PreviewPageTests(unittest.TestCase):
     def wait_ready(self, url):
         for _ in range(100):
             status, headers, body = self.request("GET", url)
-            if b"Preparing the sliced preview" not in body:
+            if "Подготовка предпросмотра нарезки".encode("utf-8") not in body:
                 return status, headers, body
             time.sleep(0.1)
         self.fail("the preview never became ready")
@@ -391,9 +391,9 @@ class PreviewPageTests(unittest.TestCase):
         # No slice yet: an honest redirect, and honest JSON.
         status, headers, _b = self.request("GET", "/project/preview")
         self.assertEqual(status, 303)
-        self.assertIn("Slice%20the%20project%20first", headers["Location"])
+        self.assertIn("%D0%A1%D0%BD%D0%B0%D1%87%D0%B0%D0%BB%D0%B0", headers["Location"])
         _s, _h, body = self.request("GET", "/api/toolpath")
-        self.assertEqual(json.loads(body)["error"], "Nothing has been sliced yet.")
+        self.assertEqual(json.loads(body)["error"], "Нарезка ещё не выполнялась.")
 
         # A finished slice (the trimmed real output stands in).
         server.state["slice_job"] = FakeJob(BAMBU)
@@ -402,17 +402,17 @@ class PreviewPageTests(unittest.TestCase):
         self.assertEqual(status, 200)
         # Either still preparing (self-refreshing, no JS needed) or
         # already ready on a quick machine.
-        if b"Preparing the sliced preview" in body:
+        if "Подготовка предпросмотра нарезки".encode("utf-8") in body:
             self.assertIn(b'<meta http-equiv="refresh" content="2">', body)
         status, _h, body = self.wait_ready("/project/preview")
         page = body.decode("utf-8")
-        self.assertIn("Sliced preview - blind-benchy.3mf", page)
-        self.assertIn("6 layers, the top one ending at 1.2 mm.", page)
-        self.assertIn("The whole print takes about 2 hours 55 minutes", page)
-        self.assertIn("Where the filament goes", page)
-        self.assertIn("<li>Support: ", page)
+        self.assertIn("Предпросмотр нарезки", page)
+        self.assertIn("Слоёв: 6", page)
+        self.assertIn("2 часа 55 минут", page)
+        self.assertIn("Куда уходит филамент", page)
+        self.assertIn("<li>Поддержка: ", page)
         # The layer facts default to the top layer, in words.
-        self.assertIn("Layer 6 of 6, top at 1.2 mm, 0.2 mm thick.", page)
+        self.assertIn("Слой 6 из 6, верх на 1.2 мм, толщина 0.2 мм.", page)
         # Real controls, the canvas hidden from screen readers.
         self.assertIn('<input type="range" id="layer-slider" min="1" max="6"',
                       page)
@@ -426,15 +426,15 @@ class PreviewPageTests(unittest.TestCase):
         self.assertIn('<script src="/static/preview.js"></script>', page)
         self.assertIn('<main class="wide">', page)
         # The facts come before the picture.
-        self.assertLess(page.index("Layer by layer"),
+        self.assertLess(page.index("Слой за слоем"),
                         page.index('id="preview-panel"'))
 
         # A chosen layer, without JavaScript: the GET form.
         _s, _h, body = self.request("GET", "/project/preview?layer=2")
-        self.assertIn(b"Layer 2 of 6, top at 0.4 mm", body)
+        self.assertIn("Слой 2 из 6, верх на 0.4 мм".encode("utf-8"), body)
         self.assertIn(b'value="2"', body)
         _s, _h, body = self.request("GET", "/project/preview?layer=99")
-        self.assertIn(b"Layer 6 of 6", body)
+        self.assertIn("Слой 6 из 6".encode("utf-8"), body)
 
         # The data the script draws from.
         status, headers, blob = self.request("GET", "/api/toolpath?plate=1")
@@ -455,8 +455,8 @@ class PreviewPageTests(unittest.TestCase):
         server.state["slice_job"] = FakeJob(BGCODE)
         server.state["preview"].reset()
         _s, _h, body = self.wait_ready("/project/preview")
-        self.assertIn(b"9 layers, the top one ending at 1.8 mm.", body)
-        self.assertIn(b"Outer wall", body)
+        self.assertIn("Слоёв: 9, верхний заканчивается на 1.8 мм.".encode("utf-8"), body)
+        self.assertIn("Внешняя стенка".encode("utf-8"), body)
 
         # An unreadable sliced file: the reason in words, no crash.
         bad = H.sandbox / "bad.gcode.3mf"

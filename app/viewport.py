@@ -94,7 +94,7 @@ def _plate_layout(session):
             if isinstance(key, tuple):
                 layout.append(({
                     "id": f"new-{key[1]}",
-                    "name": "new plate (added when you save)",
+                    "name": "новый стол (будет добавлен при сохранении)",
                     "locked": False, "object_ids": staged_to.get(key[1], []),
                     "print_sequence": None, "spiral_mode": None}, origin))
     return layout, size
@@ -254,22 +254,20 @@ def describe(scene_data):
     objs = scene_data["objects"]
     n = len(objs)
     if scene_data["all_plates"]:
-        where = "all plates"
+        where = "все столы"
     elif scene_data["shown_plate"]:
-        where = f"plate {scene_data['shown_plate']}"
+        where = f"стол {scene_data['shown_plate']}"
     else:
-        where = "the plate"
+        where = "стол"
     if n == 0:
-        return f"The 3D view shows {where} with nothing on it."
+        return f"На 3D-виде стола {where} нет объектов."
     names = ", ".join(o["name"] for o in objs[:6])
     if n > 6:
-        names += f" and {n - 6} more"
+        names += f" и ещё {n - 6}"
     over = [o["name"] for o in objs if o["off_plate"]]
-    text = (f"The 3D view shows {where} with {n} object"
-            f"{'s' if n != 1 else ''}: {names}.")
+    text = (f"Трёхмерный вид: {where}, объектов: {n} — {names}.")
     if over:
-        text += (" Hanging over the plate edge: " + ", ".join(over)
-                 + ".")
+        text += (" За край стола выступают: " + ", ".join(over) + ".")
     return text
 
 

@@ -31,8 +31,8 @@ def pick_port():
             if s.connect_ex(("127.0.0.1", port)) != 0:
                 return port
     raise SystemExit(
-        "AccessSlice could not find a free port. Is it already running? "
-        "Check your browser for an open AccessSlice tab."
+        "Не удалось найти свободный порт. Возможно, AccessSlice уже запущен. "
+        "Проверьте, нет ли в браузере открытой вкладки AccessSlice."
     )
 
 
@@ -45,16 +45,16 @@ def main():
     )
     thread.start()
 
-    print("AccessSlice is running.")
-    print(f"If the browser did not open, go to: {url}")
-    print("Keep this window open while you work. Press Ctrl+C to quit.")
+    print("AccessSlice запущен.")
+    print(f"Если браузер не открылся, перейдите по адресу: {url}")
+    print("Не закрывайте это окно, пока вы работаете. Для выхода нажмите Ctrl+C.")
     webbrowser.open(url)
 
     try:
         while True:
             time.sleep(3600)
     except KeyboardInterrupt:
-        print("AccessSlice closed.")
+        print("AccessSlice закрыт.")
 
 
 if __name__ == "__main__":

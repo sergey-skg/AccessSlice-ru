@@ -23,11 +23,11 @@ class FilterTests(unittest.TestCase):
 
     def test_filters_end_with_all_files_and_double_nul(self):
         text = filedialog.filter_string([("Models", "*.stl")])
-        self.assertEqual(text, "Models\0*.stl\0All files\0*.*\0\0")
+        self.assertEqual(text, "Models\0*.stl\0Все файлы\0*.*\0\0")
 
     def test_every_kind_has_a_title(self):
         for kind, (title, filters) in filedialog.KINDS.items():
-            self.assertTrue(title.startswith("Choose"), kind)
+            self.assertTrue(title.startswith("Выберите"), kind)
 
     def test_the_dialog_opens_where_the_field_points(self):
         sandbox = support.make_sandbox()
@@ -49,7 +49,7 @@ class ButtonMarkupTests(unittest.TestCase):
         self.assertIn('type="button"', html)
         self.assertIn(" hidden ", html)
         self.assertIn('data-browse-for="model-path"', html)
-        self.assertIn("Browse for the model file", html)
+        self.assertIn("Обзор: the model file", html)
 
     def test_the_path_fields_carry_buttons(self):
         start = webui.render_start("Bambu Studio", [], "")
@@ -106,7 +106,7 @@ class BrowseRouteTests(unittest.TestCase):
         filedialog.choose = broken
         data = self.browse(kind="model")
         self.assertEqual(data["path"], "")
-        self.assertIn("type the full path", data["problem"])
+        self.assertIn("Введите полный путь", data["problem"])
 
     def test_the_dialog_does_not_wait_for_the_server_lock(self):
         # A dialog stays open while the person looks; it must neither

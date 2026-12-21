@@ -33,7 +33,7 @@ VERIFIED_SERIES and record the evidence in docs/log.md.
 VERIFIED_SERIES = ("02.08", "02.09")
 
 # How the verified range reads in user-facing sentences.
-VERIFIED_TEXT = "Bambu Studio 2.8 and 2.9"
+VERIFIED_TEXT = "Bambu Studio 2.8 и 2.9"
 
 
 def series(version_or_app):
@@ -58,8 +58,8 @@ def unverified_note(version_or_app, what):
     found = series(version_or_app)
     if not found or found in VERIFIED_SERIES:
         return None
-    return (f"{what} comes from Bambu Studio version {found}, which "
-            f"AccessSlice has not been verified against yet (verified: "
-            f"{VERIFIED_TEXT}). Everything is still checked "
-            "structurally on every save, but if a value looks wrong, "
-            "stop and report it.")
+    return (f"{what} получен из Bambu Studio версии {found}, с которой "
+            f"AccessSlice ещё не сверялся (проверено: "
+            f"{VERIFIED_TEXT}). При каждом сохранении структура всё "
+            "равно проверяется, но если значение выглядит неверно, "
+            "остановитесь и сообщите об этом.")

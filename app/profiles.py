@@ -146,7 +146,7 @@ def resolve_preset(slicer_exe, scope, name, _depth=0, vendor="BBL",
     Raises ProfileError if the preset or an ancestor cannot be read.
     """
     if _depth > 10:
-        raise ProfileError(f"Inheritance chain too deep for {name}.")
+        raise ProfileError(f"Слишком длинная цепочка наследования профиля {name}.")
     # The user's own saved presets are checked first; the slicers refuse
     # to save a user preset under a system name, so the two never clash.
     path = _user_index(scope, user_root).get(name)
@@ -154,19 +154,18 @@ def resolve_preset(slicer_exe, scope, name, _depth=0, vendor="BBL",
         root = library_root(slicer_exe, vendor)
         if not root:
             raise ProfileError(
-                "The slicer's profile library was not found next to the "
-                "slicer program - check the slicer path on the Settings "
-                "page."
+                "Библиотека профилей слайсера не найдена рядом с программой. "
+                "Проверьте путь к слайсеру на странице «Настройки»."
             )
         index = _folder_index(str(root / SCOPE_FOLDERS[scope]))
         path = index.get(name)
     if not path:
-        raise ProfileError(f"No {scope} preset named {name} in the library "
-                           "or among your own saved presets.")
+        raise ProfileError(f"Профиль {scope} с именем {name} не найден в библиотеке "
+                           "или среди сохранённых вами профилей.")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise ProfileError(f"Could not read preset {name}: {e}")
+        raise ProfileError(f"Не удалось прочитать профиль {name}: {e}")
 
     parent_name = data.get("inherits")
     merged = {}

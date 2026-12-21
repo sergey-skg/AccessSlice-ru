@@ -242,7 +242,7 @@ class SavePipelineTests(SessionCase):
         s.stage_extruder("2", "3")
         s.stage_filament_map(["2", "2", "1", "1"])
         lines = s.save()
-        self.assertIn("Saved and verified", lines[0])
+        self.assertIn("Сохранено и проверено", lines[0])
 
         backups = list((self.project.parent / "backups").glob(
             "* - before save *.3mf"))
@@ -280,7 +280,7 @@ class SavePipelineTests(SessionCase):
                          "session re-reads the saved truth")
 
     def test_save_with_nothing_staged_says_so(self):
-        self.assertEqual(self.session().save(), ["No changes to save."])
+        self.assertEqual(self.session().save(), ["Нет изменений для сохранения."])
 
     def test_failed_verification_restores_the_original_file(self):
         s = self.session()
@@ -293,7 +293,7 @@ class SavePipelineTests(SessionCase):
                 s.save()
         finally:
             engine.verify = real_verify
-        self.assertIn("restored", str(ctx.exception))
+        self.assertIn("восстановлен", str(ctx.exception))
         self.assertEqual(self.project.read_bytes(), before,
                          "the project on disk must be byte-identical "
                          "after a failed save")
@@ -355,7 +355,7 @@ class BackupTests(SessionCase):
         self.assertEqual(s.settings["wall_loops"], "2",
                          "the file and session show the restored version")
         self.assertEqual(s.pending, [])
-        self.assertIn("discarded", " ".join(lines))
+        self.assertIn("Отменено подготовленных изменений", " ".join(lines))
         undo = [b for b in s.list_backups()
                 if " - before restore " in b["name"]]
         self.assertEqual(len(undo), 1,
@@ -421,8 +421,8 @@ class StaleGuardTests(SessionCase):
         self.rewrite_outside()
         with self.assertRaises(ProjectError) as ctx:
             s.save()
-        self.assertIn("changed on disk", str(ctx.exception))
-        self.assertIn("Reload", str(ctx.exception))
+        self.assertIn("изменился на диске", str(ctx.exception))
+        self.assertIn("Загрузить файл с диска", str(ctx.exception))
         self.assertEqual(ProjectSession(self.project).settings["wall_loops"],
                          "7", "the outside save must survive untouched")
 
@@ -446,8 +446,8 @@ class StaleGuardTests(SessionCase):
         self.assertEqual(s.settings["wall_loops"], "7")
         self.assertEqual(s.pending, [])
         text = " ".join(lines)
-        self.assertIn("Reloaded", text)
-        self.assertIn("discarded", text)
+        self.assertIn("повторно загружен с диска", text)
+        self.assertIn("Отменено подготовленных изменений", text)
         self.assertIn("wall_loops", text,
                       "the dropped change must be named")
 
@@ -476,7 +476,7 @@ class StructureCheckTests(SessionCase):
     def test_extra_plates_go_to_the_summary_not_the_warnings(self):
         support.add_empty_plate(self.project, "2")
         s = self.session()
-        self.assertIn("2 build plates", " ".join(s.summary()))
+        self.assertIn("Печатных столов: 2", " ".join(s.summary()))
         # A readable multi-plate layout is normal, not a warning; the
         # one plate note is that the fixture's added plate is empty.
         self.assertEqual([n for n in s.structure_notes
@@ -494,7 +494,7 @@ class StructureCheckTests(SessionCase):
                          "a malformed transform must be skipped, not "
                          "crash the object list")
         notes = " ".join(s.structure_notes)
-        self.assertIn("could not be read", notes)
+        self.assertIn("не удалось прочитать положение объектов", notes)
 
     def test_a_dual_nozzle_project_without_a_map_is_announced(self):
         self.mutate_project(
@@ -502,7 +502,7 @@ class StructureCheckTests(SessionCase):
             '<metadata key="filament_maps" value="1 2 1 1"/>',
             "")
         notes = " ".join(self.session().structure_notes)
-        self.assertIn("no filament-to-nozzle map", notes)
+        self.assertIn("не задано соответствие филаментов соплам", notes)
 
     def test_an_unverified_studio_version_is_a_caution(self):
         self.mutate_project(
@@ -513,7 +513,7 @@ class StructureCheckTests(SessionCase):
             "</metadata>")
         s = self.session()
         notes = " ".join(s.structure_notes)
-        self.assertIn("not been verified", notes)
+        self.assertIn("ещё не сверялся", notes)
         self.assertIn("03.00", notes)
         # A caution, not a refusal: the project still opens and edits.
         self.assertTrue(s.stage_setting("wall_loops", "3"))
@@ -524,7 +524,7 @@ class StructureCheckTests(SessionCase):
         bare_exe.write_bytes(b"")
         s = ProjectSession(self.project, slicer_exe=str(bare_exe))
         notes = " ".join(s.structure_notes)
-        self.assertIn("preset library was not found", notes)
+        self.assertIn("библиотека профилей слайсера не найдена", notes)
 
     def _set_bookkeeping(self, value):
         import json as _json
@@ -548,7 +548,7 @@ class StructureCheckTests(SessionCase):
     def test_malformed_diff_bookkeeping_is_announced(self):
         self._set_bookkeeping("not a list")
         notes = " ".join(self.session().structure_notes)
-        self.assertIn("bookkeeping", notes)
+        self.assertIn("список изменённых относительно профилей параметров", notes)
 
 
 class WriteFailureTests(SessionCase):
@@ -572,7 +572,7 @@ class WriteFailureTests(SessionCase):
         finally:
             engine.save_entries = real_save
         message = str(ctx.exception)
-        self.assertIn("could not be written", message)
+        self.assertIn("Не удалось записать файл проекта", message)
         self.assertIn("Bambu Studio", message)
         self.assertEqual(self.project.read_bytes(), before,
                          "the project must be restored byte-identical")
@@ -603,7 +603,7 @@ class ExtraProjectSmokeTest(unittest.TestCase):
             old = s.settings[key]
             s.stage_setting(key, str(int(float(old)) + 1))
             lines = s.save()
-            self.assertIn("Saved and verified", lines[0])
+            self.assertIn("Сохранено и проверено", lines[0])
 
 
 class FlushingPersistenceTests(SessionCase):

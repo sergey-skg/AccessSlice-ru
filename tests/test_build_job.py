@@ -60,21 +60,21 @@ class BuildJobTests(unittest.TestCase):
         job.wait(30)
         self.assertEqual(job.status, "done")
         self.assertEqual(job.notes, ["Created model.3mf."])
-        self.assertIn("Built model.3mf in", job.describe())
+        self.assertIn("Собран model.3mf. Прошло", job.describe())
         self.assertTrue(self.target.exists())
 
     def test_the_running_line_names_the_stage_and_the_time(self):
         def build():
-            build_job.stage("PrusaSlicer is reading the model.")
+            build_job.stage("PrusaSlicer читает модель.")
             build_job.run(SLEEPER, timeout=60)
 
         job = build_job.BuildJob(build, self.target, "model.stl")
         self.addCleanup(job.wait, 10)
         self.addCleanup(job.cancel)
-        self.wait_for(job, "PrusaSlicer is reading the model.")
+        self.wait_for(job, "PrusaSlicer читает модель.")
         line = job.describe()
-        self.assertTrue(line.startswith("PrusaSlicer is reading the model."))
-        self.assertIn("so far", line)
+        self.assertTrue(line.startswith("PrusaSlicer читает модель."))
+        self.assertIn("Прошло", line)
 
     def test_cancel_stops_the_engine_and_keeps_nothing(self):
         def build():
@@ -117,7 +117,7 @@ class BuildJobTests(unittest.TestCase):
         self.assertEqual(job.status, "failed")
         self.assertEqual(job.error, "The engine said no.")
         self.assertEqual(job.describe(),
-                         "Building failed: The engine said no.")
+                         "Сборка не удалась: The engine said no.")
 
     def test_a_bug_still_ends_the_wait(self):
         def build():
@@ -126,7 +126,7 @@ class BuildJobTests(unittest.TestCase):
         job = build_job.BuildJob(build, self.target, "model.stl")
         job.wait(10)
         self.assertEqual(job.status, "failed")
-        self.assertIn("unexpected error", job.error)
+        self.assertIn("Неожиданная ошибка", job.error)
 
 
 if __name__ == "__main__":

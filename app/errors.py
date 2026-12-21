@@ -12,3 +12,7 @@ it - `from slicer_project import ProjectError` keeps working.)
 
 class ProjectError(Exception):
     """Raised for anything the UI should show as a friendly error."""
+
+
+class EmptyPlateError(ProjectError):
+    """The selected build plate has no objects to slice."""

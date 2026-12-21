@@ -278,8 +278,8 @@ class AutoOrientTests(ProjectCase):
                                (before[1] + before[4]) / 2, places=6)
         # A stable flat lie, not the tipped-over one it started in.
         html = webui.render_placement_tab(s)
-        self.assertIn("A turn (most printable side down) is "
-                      "staged, not saved.", html)
+        self.assertIn("Поворот (наиболее подходящая для печати сторона "
+                      "обращена вниз) — подготовлено, не сохранено.", html)
         s.save()
         fresh = ProjectSession(self.project)
         bb = world_bbox(fresh, "2")
@@ -300,7 +300,7 @@ class ChosenSideDownTests(ProjectCase):
         before = world_bbox(s, "2")
         self.assertTrue(s.stage_orient("2", side="top"))
         self.assertEqual(s.pending[0]["new"],
-                         "former top (upside down) facing the plate")
+                         "бывшая верхняя сторона (вверх дном) обращена к столу")
         s.save()
         s = ProjectSession(self.project)
         after = world_bbox(s, "2")
@@ -327,7 +327,7 @@ class ChosenSideDownTests(ProjectCase):
     def test_the_placement_tab_offers_the_choice(self):
         html = webui.render_placement_tab(ProjectSession(self.project))
         self.assertIn('name="lay_side__2"', html)
-        self.assertIn("its largest flat side", html)
+        self.assertIn("самая большая плоская сторона", html)
         self.assertIn('name="lay" value="2"', html)
 
 
@@ -487,12 +487,12 @@ class AutoPlacementHttpTests(unittest.TestCase):
         status, loc = self.post("/project/placement", {"arrange": "1"})
         self.assertEqual(status, 303)
         msg = urllib.parse.unquote(loc.split("msg=", 1)[1])
-        self.assertIn("already sits", msg)
+        self.assertIn("уже расположены правильно", msg)
         # Auto-orienting the whole plate reports the honest verdict too.
         status, loc = self.post("/project/placement", {"orient_plate": "1"})
         self.assertEqual(status, 303)
         msg = urllib.parse.unquote(loc.split("msg=", 1)[1])
-        self.assertIn("already lies well", msg)
+        self.assertIn("уже правильно расположены", msg)
         # And nothing was staged by either command.
         self.assertEqual(server.state["session"].pending, [])
         # The chosen side: turning it upside down is staged, the other
@@ -501,7 +501,7 @@ class AutoPlacementHttpTests(unittest.TestCase):
                                 {"lay": "2", "lay_side__2": "top",
                                  "x__2": "1"})
         msg = urllib.parse.unquote(loc.split("msg=", 1)[1])
-        self.assertIn("former top (upside down) facing the plate", msg)
+        self.assertIn("бывшая верхняя сторона (вверх дном)", msg)
         kinds = [c["kind"] for c in server.state["session"].pending]
         self.assertEqual(kinds, ["orient"])
         server.state["session"].pending = []

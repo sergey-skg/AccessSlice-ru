@@ -141,8 +141,8 @@ def copy_bambu(dst, src, objectid, count, plate_id, name_fn):
     src_item = item_match(s_model, objectid)
     src_ms_obj = ms_object_block(s_ms, objectid)
     if not (src_obj and src_item):
-        raise ProjectError(f"Object {objectid} was not found in the "
-                           "model to copy from.")
+        raise ProjectError(f"Объект {objectid} не найден в модели, "
+                           "из которой нужно копировать.")
     src_inst = ms_instance_block(s_ms, objectid)
     src_assemble = re.findall(
         r'[ \t]*<assemble_item object_id="' + re.escape(objectid)
@@ -169,8 +169,8 @@ def copy_bambu(dst, src, objectid, count, plate_id, name_fn):
                 raw = s_entries.get(path.group(1).lstrip("/"))
                 if raw is None:
                     raise ProjectError(
-                        f"The mesh file {path.group(1)} of object "
-                        f"{objectid} is missing from the project.")
+                        f"Файл сетки {path.group(1)} объекта "
+                        f"{objectid} отсутствует в проекте.")
                 text = raw.decode("utf-8")
                 n = _next_subfile_number(entries)
                 new_name = f"3D/Objects/object_{n}.model"
@@ -198,7 +198,7 @@ def copy_bambu(dst, src, objectid, count, plate_id, name_fn):
                 mesh_block = object_block(s_model, mid.group(1))
                 if mesh_block is None:
                     raise ProjectError(
-                        f"The mesh of object {objectid} was not found.")
+                        f"Сетка объекта {objectid} не найдена.")
                 copy = re.sub(r'<object id="' + re.escape(mid.group(1))
                               + '"', f'<object id="{new_mid}"',
                               mesh_block.group(0), count=1)
@@ -264,7 +264,7 @@ def copy_bambu(dst, src, objectid, count, plate_id, name_fn):
         # --- plate membership
         pm = plate_block_match(ms, plate_id)
         if pm is None:
-            raise ProjectError(f"No plate {plate_id} in this project.")
+            raise ProjectError(f"В этом проекте нет стола {plate_id}.")
         ident = max_identify_id(ms) + 1
         if src_inst:
             inst = src_inst.group(0)
@@ -375,7 +375,7 @@ def add_instance_bambu(ms_xml, objectid, plate_id):
     shape Studio itself writes."""
     pm = plate_block_match(ms_xml, plate_id)
     if pm is None:
-        raise ProjectError(f"No plate {plate_id} in this project.")
+        raise ProjectError(f"В этом проекте нет стола {plate_id}.")
     ident = max_identify_id(ms_xml) + 1
     inst = ("    <model_instance>\n"
             f'      <metadata key="object_id" value="{objectid}"/>\n'
@@ -393,13 +393,13 @@ def move_instance_bambu(ms_xml, objectid, plate_id):
     inst = ms_instance_block(ms_xml, objectid)
     if inst is None:
         raise ProjectError(
-            f"Object {objectid} has no plate membership entry - save "
-            "the project from the slicer once and try again.")
+            f"У объекта {objectid} нет записи о принадлежности столу — "
+            "сохраните проект из слайсера один раз и попробуйте снова.")
     text = inst.group(0).strip()
     ms_xml = ms_xml[:inst.start()] + ms_xml[inst.end():]
     tm = plate_block_match(ms_xml, plate_id)
     if tm is None:
-        raise ProjectError(f"No plate {plate_id} in this project.")
+        raise ProjectError(f"В этом проекте нет стола {plate_id}.")
     return (ms_xml[:tm.end(1)].rstrip(" ") + "  " + text + "\n  "
             + ms_xml[tm.end(1):])
 
@@ -419,8 +419,8 @@ def copy_prusa(dst, src, objectid, count, name_fn):
     src_item = item_match(s_model, objectid)
     src_ms = _prusa_ms_block(s_ms, objectid)
     if not (src_obj and src_item):
-        raise ProjectError(f"Object {objectid} was not found in the "
-                           "model to copy from.")
+        raise ProjectError(f"Объект {objectid} не найден в модели, "
+                           "из которой нужно копировать.")
     new_ids = []
     for k in range(1, count + 1):
         new_id = str(max(_all_ids(model) + [0]) + 1)
@@ -478,7 +478,7 @@ def set_item_translation(model_xml, objectid, x, y, z=None):
 
     out = engine.ITEM_RE.sub(repl, model_xml)
     if not hit:
-        raise ProjectError(f"Object {objectid} has no placement entry.")
+        raise ProjectError(f"У объекта {objectid} нет записи о расположении.")
     return out
 
 
@@ -526,8 +526,8 @@ def spill_arrange(sizes, plate_w, plate_d, keepout, arrange_fn):
         if fit_n == 0:
             i = remaining[0]
             raise ProjectError(
-                f"A footprint of {sizes[i][0]:g} by {sizes[i][1]:g} mm does "
-                f"not fit a {plate_w:g} by {plate_d:g} mm plate at all.")
+                f"Габарит {sizes[i][0]:g} на {sizes[i][1]:g} мм вообще "
+                f"не помещается на стол {plate_w:g} на {plate_d:g} мм.")
         for i, spot in zip(remaining[:fit_n], spots):
             result[i] = (plate_index, spot)
         remaining = remaining[fit_n:]

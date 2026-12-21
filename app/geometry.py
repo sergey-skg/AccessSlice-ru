@@ -127,7 +127,7 @@ def axis_rotation(axis, degrees):
     elif axis == "z":
         col = [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]]
     else:
-        raise ValueError(f"Unknown axis {axis!r}.")
+        raise ValueError(f"Неизвестная ось: {axis!r}.")
     # Row-vector form is the transpose of the column-vector matrix.
     return [col[k][r] for r in range(3) for k in range(3)]
 

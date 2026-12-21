@@ -112,7 +112,7 @@ class OffsetSessionTests(unittest.TestCase):
         body = webui.render_placement_tab(s)
         self.assertIn('name="x__2" value="165"', body)
         self.assertIn('name="y__2" value="160"', body)
-        self.assertIn("Currently at the centre of the plate.", body)
+        self.assertIn("Сейчас в центре стола.", body)
 
     def test_arrange_centres_the_real_shape(self):
         s = ProjectSession(self.project)
@@ -186,7 +186,7 @@ class PlacementFormTests(unittest.TestCase):
     def test_an_untouched_form_stages_nothing(self):
         _status, loc = self.post("/project/placement",
                                  {"x__2": "165", "y__2": "160"})
-        self.assertIn("Nothing changed", loc)
+        self.assertIn("На этой вкладке нет изменений", loc)
         self.assertEqual(self.session().pending, [])
 
     def test_a_typed_centre_is_where_the_model_lands(self):
@@ -230,11 +230,11 @@ class OffPlateWordingTests(unittest.TestCase):
 
     def test_an_edge_past_the_plate_warns_though_the_centre_is_on_it(self):
         text = webui._describe_position(178, 178, (180, 180), (176, 176))
-        self.assertIn("part of it is outside the build plate", text)
+        self.assertIn("часть выходит за печатный стол", text)
 
     def test_a_centred_tile_reads_as_centred_without_warning(self):
         text = webui._describe_position(90, 90, (180, 180), (176, 176))
-        self.assertEqual(text, "Currently at the centre of the plate.")
+        self.assertEqual(text, "Сейчас в центре стола.")
 
 
 if __name__ == "__main__":

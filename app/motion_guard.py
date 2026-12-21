@@ -90,9 +90,9 @@ class Plan:
 
     @property
     def lift_words(self):
-        return (f"Lifted the nozzle to {_t(HOME_LIFT_TO)} mm before the "
-                "home, because the printer homes X and Y before Z and a "
-                "low nozzle would be dragged over the plate.")
+        return (f"Перед возвратом в исходное положение сопло поднято на "
+                f"{_t(HOME_LIFT_TO)} мм: принтер сначала перемещает оси X и Y, "
+                "и при низком положении сопло могло бы протащиться по столу.")
 
 
 def _t(value):
@@ -122,27 +122,27 @@ def _axes(code):
 
 
 def _where(z):
-    return "unknown" if z is None else f"Z {_t(z)}"
+    return "неизвестно" if z is None else f"Z {_t(z)}"
 
 
 def _unknown(action):
     return Refused(
-        "Nothing was sent. AccessSlice cannot read how far the nozzle is "
-        f"from the plate, so it will not {action}. Home the printer first "
-        "(the Home button lifts the nozzle before homing), then Read "
-        "again.")
+        "Команда не отправлена. AccessSlice не может определить расстояние от "
+        f"сопла до стола и поэтому не будет выполнять действие: {action}. "
+        "Сначала верните принтер в исходное положение (кнопка «Домой» "
+        "поднимает сопло перед перемещением), затем снова прочитайте положение.")
 
 
 def _home_unknown():
     return Refused(
-        "Nothing was sent. AccessSlice cannot read the head height, and "
-        "the printer homes X and Y before Z, so a nozzle resting on the "
-        "plate would be dragged across it. Feel that there is a clear "
-        "gap between the nozzle and the plate, tick 'The nozzle is clear "
-        "of the plate' and press Home again.")
+        "Команда не отправлена. AccessSlice не может определить высоту головки. "
+        "Принтер сначала перемещает оси X и Y, а затем Z, поэтому сопло, "
+        "опирающееся на стол, может поцарапать его. Убедитесь, что между "
+        "соплом и столом есть зазор, установите флажок «Сопло не касается "
+        "стола» и снова нажмите «Домой».")
 
 
-def check(lines, position, clear=False, what="This command"):
+def check(lines, position, clear=False, what="Эта команда"):
     """Walk G-code lines from the head position the printer gave
     ({"x", "y", "z"} floats, any missing) and refuse the first line
     that would scrape or dig into the plate. Returns a Plan: its
@@ -170,10 +170,10 @@ def check(lines, position, clear=False, what="This command"):
             continue
         if cmd in BYPASS or (cmd == "G92" and _axes(code)):
             raise Refused(
-                f"Nothing was sent. {cmd} changes the printer's idea of "
-                "where the head is or switches its own limits off; "
-                "AccessSlice does not pass it on, because the checks that "
-                "keep the nozzle off the plate depend on them.")
+                f"Команда не отправлена. Команда G-кода {cmd} изменяет сведения принтера "
+                "о положении головки или отключает его собственные ограничения. "
+                "AccessSlice не передаёт её принтеру, поскольку проверки "
+                "безопасности зависят от этих данных и ограничений.")
         if cmd in HOMING or cmd in TRAVELLING:
             if not homed:
                 if z is None:
@@ -182,10 +182,10 @@ def check(lines, position, clear=False, what="This command"):
                 elif z < HOME_CLEARANCE:
                     if z_moved:
                         raise Refused(
-                            f"Nothing was sent. {cmd} would travel over the "
-                            f"plate with the nozzle at {_where(z)}. Move Z "
-                            f"up to at least {_t(HOME_CLEARANCE)} mm first, "
-                            "on a line of its own.")
+                            f"Команда не отправлена. Команда {cmd} переместит головку над столом, "
+                            f"когда сопло находится на высоте {_where(z)}. "
+                            f"Сначала отдельной командой поднимите ось Z минимум "
+                            f"до {_t(HOME_CLEARANCE)} мм.")
                     lift = max(lift, HOME_LIFT_TO - z)
                     z = HOME_LIFT_TO
             if cmd in HOMING:
@@ -200,7 +200,7 @@ def check(lines, position, clear=False, what="This command"):
             if relative:
                 if z is None:
                     if axes["Z"] < 0:
-                        raise _unknown("move the nozzle toward it")
+                        raise _unknown("опустить сопло к столу")
                     target = None
                 else:
                     target = z + axes["Z"]
@@ -208,26 +208,25 @@ def check(lines, position, clear=False, what="This command"):
                 target = axes["Z"]
             if target is not None and target < Z_FLOOR - 1e-9:
                 if z is not None and z > Z_FLOOR + 1e-9:
-                    room = (f" The head is at {_where(z)}; the largest "
-                            f"step down from here is {_t(z)} mm.")
+                    room = (f" Головка сейчас находится на высоте {_where(z)}; "
+                            f"максимальное перемещение вниз отсюда — {_t(z)} мм.")
                 elif z is not None:
-                    room = " The nozzle is already at the plate."
+                    room = " Сопло уже находится на уровне стола."
                 else:
                     room = ""
                 raise Refused(
-                    f"Nothing was sent. {what} would take the nozzle to Z "
-                    f"{_t(target)}, below the plate (Z 0 is the nozzle "
-                    f"touching the plate).{room}")
+                    f"Команда не отправлена. Действие «{what}» опустит сопло до Z "
+                    f"{_t(target)}, ниже уровня стола (Z 0 означает, что "
+                    f"сопло касается стола).{room}")
         if "X" in axes or "Y" in axes:
             if not homed:
                 if target is None:
-                    raise _unknown("move sideways")
+                    raise _unknown("переместить головку в сторону")
                 if target < XY_CLEARANCE - 1e-9:
                     raise Refused(
-                        "Nothing was sent. A sideways move with the nozzle "
-                        f"only {_t(target)} mm from the plate would scrape "
-                        f"it. Move Z up to at least {_t(XY_CLEARANCE)} mm "
-                        "first.")
+                        "Команда не отправлена. Перемещение в сторону при расстоянии от сопла "
+                        f"до стола всего {_t(target)} мм может поцарапать его. "
+                        f"Сначала поднимите ось Z минимум до {_t(XY_CLEARANCE)} мм.")
         if "Z" in axes:
             z = target
             z_moved = z_moved or target != start_z

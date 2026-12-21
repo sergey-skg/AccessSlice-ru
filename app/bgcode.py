@@ -189,7 +189,7 @@ def blocks(data):
     payload) for every block of a binary G-code file. Raises
     ValueError when the header is not GCDE."""
     if data[:4] != b"GCDE":
-        raise ValueError("not a binary G-code file")
+        raise ValueError("файл не является двоичным файлом G-кода")
     _version, checksum_type = struct.unpack("<IH", data[4:10])
     crc_len = 4 if checksum_type == 1 else 0
     pos = 10

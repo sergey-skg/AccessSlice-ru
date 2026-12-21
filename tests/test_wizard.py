@@ -135,7 +135,7 @@ class TestChoosing(WizardCase):
         self.assertEqual(location(headers), "/welcome")
         status, _h, body = request("GET", "/welcome")
         self.assertEqual(status, 200)
-        self.assertIn("setup wizard", body)
+        self.assertIn("мастер настройки", body)
         # Settings stays reachable as the fallback.
         status, _h, _b = request("GET", "/setup")
         self.assertEqual(status, 200)
@@ -145,17 +145,17 @@ class TestChoosing(WizardCase):
         self.assertEqual(tested, ["Bambu Lab X1 Carbon", "Bambu Lab H2C",
                                   "Prusa Core One", "Creality K2 Plus"])
         _s, _h, body = request("GET", "/welcome")
-        tested_part = body.split("Not tested yet")[0]
+        tested_part = body.split("Ещё не проверено")[0]
         for name in tested:
             self.assertIn(name, tested_part)
         for _p, name, _s, t in wizard.PRINTERS:
             if not t:
-                self.assertIn(f"{name} - not tested yet", body)
+                self.assertIn(f"{name} — ещё не проверен", body)
 
     def test_no_choice_asks_for_one(self):
         status, headers, _b = request("POST", "/welcome", {})
         self.assertEqual(status, 303)
-        self.assertIn("Choose your printer first", location(headers))
+        self.assertIn("Сначала выберите принтер", location(headers))
 
     def test_a_step_without_a_printer_or_out_of_range_goes_back(self):
         _s, headers, _b = request("GET", "/welcome/1")
@@ -174,7 +174,7 @@ class TestChoosing(WizardCase):
                 status, _h, body = request("GET", url)
                 self.assertEqual(status, 200, url)
                 self.assertEqual(body.count("<h1"), 1, url)
-                self.assertIn("step" if url != "/welcome" else "wizard",
+                self.assertIn("шаг" if url != "/welcome" else "мастер",
                               body)
                 for field_id in re.findall(
                         r'<input type="text" id="([^"]+)"', body):
@@ -194,11 +194,11 @@ class TestBambuWalkthrough(WizardCase):
     def test_x1c_from_choice_to_the_tour(self):
         self.choose("x1c")
         _s, _h, body = request("GET", "/welcome/1")
-        self.assertIn("step 1 of 4", body)
-        self.assertIn("Install Bambu Studio", body)
-        self.assertIn("has been tested with AccessSlice", body)
+        self.assertIn("шаг 1\nиз 4", body)
+        self.assertIn("Установите Bambu Studio", body)
+        self.assertIn("проверен с AccessSlice", body)
         self.assertIn("Ctrl+Shift+G", body)
-        self.assertIn("does not read a Bambu printer's status", body)
+        self.assertIn("не читает состояние принтера Bambu", body)
         status, headers, _b = request("POST", "/welcome/1",
                                       {"action": "next"})
         self.assertEqual(location(headers), "/welcome/2")
@@ -217,20 +217,20 @@ class TestBambuWalkthrough(WizardCase):
         _s, _h, body = request("GET", "/welcome/3")
         self.assertIn("Ctrl+Shift+S", body)
         self.assertIn(str(F.projects_dir), body)
-        self.assertIn("No project yet", body)
+        self.assertIn("Проекта пока нет", body)
         support.copy_test_project(F.projects_dir)
         _s, _h, body = request("GET", "/welcome/3")
-        self.assertIn("blind-benchy.3mf - for the printer Bambu Lab", body)
+        self.assertIn("blind-benchy.3mf — для принтера Bambu Lab", body)
         _s, headers, _b = request("POST", "/welcome/3",
                                   {"action": "check"})
-        self.assertIn("Found 1 project", location(headers))
+        self.assertIn("В папке проектов найдено файлов: 1", location(headers))
 
         _s, _h, body = request("GET", "/welcome/4")
-        self.assertIn("Bambu Studio is installed at", body)
-        self.assertIn("holds 1 project; the newest is blind-benchy.3mf",
+        self.assertIn("Bambu Studio установлен по адресу", body)
+        self.assertIn("находится файлов проектов: 1. Самый новый: blind-benchy.3mf",
                       body)
-        self.assertIn("own send window", body)
-        self.assertIn("The Bambu Lab X1 Carbon has been tested", body)
+        self.assertIn("собственном окне Bambu Studio", body)
+        self.assertIn("Bambu Lab X1 Carbon проверен с AccessSlice", body)
         status, headers, _b = request("POST", "/welcome/4",
                                       {"action": "finish"})
         self.assertEqual(status, 303)
@@ -243,7 +243,7 @@ class TestBambuWalkthrough(WizardCase):
         wrong.write_bytes(b"")
         status, headers, _b = self.folders(2, wrong)
         self.assertEqual(location(headers).split("?")[0], "/welcome/2")
-        self.assertIn("not Bambu Studio's program", location(headers))
+        self.assertIn("не является программой Bambu Studio", location(headers))
         self.assertFalse(config_store.is_complete(config_store.load()))
 
     def test_finish_before_the_folders_step_goes_back_to_it(self):
@@ -256,7 +256,7 @@ class TestBambuWalkthrough(WizardCase):
     def test_an_untested_printer_says_so(self):
         self.choose("bambu-other")
         _s, _h, body = request("GET", "/welcome/1")
-        self.assertIn("has not been tested with AccessSlice yet", body)
+        self.assertIn("ещё не проверялся", body)
 
 
 class TestPrusaWalkthrough(WizardCase):
@@ -267,7 +267,7 @@ class TestPrusaWalkthrough(WizardCase):
         self.choose("coreone")
         _s, _h, body = request("GET", "/welcome/2")
         self.assertIn("PrusaLink", body)
-        self.assertIn("USB drive", body)
+        self.assertIn("USB-накопитель", body)
         self.folders(3, F.prusa)
         self.assertEqual(config_store.load()["slicer"], "prusa")
 
@@ -278,7 +278,7 @@ class TestPrusaWalkthrough(WizardCase):
         _s, _h, body = request("GET", "/welcome/4")
         self.assertIn('value="printer.example"', body)
         self.assertIn('value="abcdEFGH"', body)
-        self.assertIn("found the address in PrusaSlicer", body)
+        self.assertIn("нашла адрес в настройках PrusaSlicer", body)
 
     def test_a_printer_that_answers_is_remembered_with_its_password(self):
         self.choose("coreone")
@@ -288,7 +288,7 @@ class TestPrusaWalkthrough(WizardCase):
             "key": "abcdEFGH"})
         self.assertEqual(status, 303)
         self.assertTrue(location(headers).startswith("/welcome/5"))
-        self.assertIn("The printer answered: Core One", location(headers))
+        self.assertIn("Принтер ответил: Core One", location(headers))
         self.assertEqual(self.asked, [("printer.example", "abcdEFGH")])
         config = config_store.load()
         self.assertEqual(config["lan_printer_ips"]["prusa"],
@@ -301,7 +301,7 @@ class TestPrusaWalkthrough(WizardCase):
         _s, headers, _b = request("POST", "/welcome/4", {
             "action": "network", "ip": "printer.invalid", "key": "x"})
         self.assertTrue(location(headers).startswith("/welcome/4"))
-        self.assertIn("did not answer", location(headers))
+        self.assertIn("Принтер не ответил", location(headers))
         self.assertNotIn("lan_printer_ips", config_store.load())
 
     def test_a_missing_password_is_asked_for(self):
@@ -309,7 +309,7 @@ class TestPrusaWalkthrough(WizardCase):
         self.folders(3, F.prusa)
         _s, headers, _b = request("POST", "/welcome/4", {
             "action": "network", "ip": "printer.example"})
-        self.assertIn("PrusaLink password", location(headers))
+        self.assertIn("Пароль PrusaLink", location(headers))
         self.assertEqual(self.asked, [])
 
     def test_the_network_step_can_be_skipped(self):
@@ -325,14 +325,14 @@ class TestCrealityWalkthrough(WizardCase):
                           "finish"])
         self.choose("k2plus")
         _s, _h, body = request("GET", "/welcome/1")
-        self.assertIn("Creality K2 Plus</strong> has been tested", body)
-        self.assertIn("nothing has to be", body)
-        self.assertIn("Device", body)
+        self.assertIn("Creality K2 Plus</strong> проверен с AccessSlice", body)
+        self.assertIn("Принтер остаётся на обычной прошивке Creality", body)
+        self.assertIn("Устройство", body)
         self.folders(2, support.make_fake_creality(F.sandbox))
         _s, _h, body = request("GET", "/welcome/4")
-        self.assertIn("only creating the project</strong>", body)
-        self.assertIn("sending the print straight to the printer", body)
-        self.assertIn("never needed to slice or to send", body)
+        self.assertIn("только создание проекта</strong>", body)
+        self.assertIn("отправка печати прямо на принтер", body)
+        self.assertIn("не нужен ни для нарезки, ни для отправки", body)
 
 
 class TestProjectPrinter(unittest.TestCase):

@@ -232,14 +232,13 @@ def normalize_exe_path(raw, resolver=None):
     if path.lower().endswith(".lnk"):
         target = (resolver or resolve_shortcut)(path)
         if target:
-            note = (f"The path you gave is a desktop shortcut; it "
-                    f"points at {target}, so that is the program "
-                    "path AccessSlice saved.")
+            note = (f"Указанный путь — ярлык на рабочем столе; он "
+                    f"указывает на {target}, поэтому AccessSlice "
+                    "сохранил этот путь к программе.")
             path = target
         else:
-            note = ("The path is a shortcut (.lnk) that could not "
-                    "be resolved - give the program's own path "
-                    "instead.")
+            note = ("Путь — это ярлык (.lnk), который не удалось "
+                    "раскрыть. Укажите собственный путь к программе.")
     return path, note
 
 

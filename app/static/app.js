@@ -72,7 +72,7 @@
         if (msgText) {
           var echo = document.createElement("p");
           echo.className = "inline-status";
-          echo.textContent = "Result: " + msgText;
+          echo.textContent = "Результат: " + msgText;
           target.insertAdjacentElement("afterend", echo);
         }
       };
@@ -188,7 +188,7 @@
         var body = new URLSearchParams();
         body.set("kind", button.getAttribute("data-browse-kind") || "");
         body.set("current", field.value || "");
-        say("The Open dialog is opening.");
+        say("Открывается диалог выбора файла.");
         fetch("/browse", { method: "POST", body: body })
           .then(function (r) { return r.json(); })
           .then(function (data) {
@@ -196,17 +196,16 @@
               field.value = data.path;
               field.dispatchEvent(new Event("change", { bubbles: true }));
               field.focus();
-              say("Chosen: " + data.path);
+              say("Выбран путь: " + data.path + ".");
             } else {
               button.focus();
               say(data.problem
-                  || "Nothing was chosen - the field is unchanged.");
+                  || "Ничего не выбрано — поле не изменилось.");
             }
           })
           .catch(function () {
             button.focus();
-            say("Lost contact with AccessSlice - type the path into "
-                + "the field instead.");
+            say("Потеряна связь с AccessSlice — введите путь в поле.");
           });
       });
     });
@@ -230,16 +229,16 @@
       radio.addEventListener("change", function () {
         if (!radio.checked) return;
         var path = radio.getAttribute("data-exe") || "";
-        var name = radio.getAttribute("data-name") || "the slicer";
+        var name = radio.getAttribute("data-name") || "слайсер";
         var current = exeField.value.trim();
         if (current && knownPaths.indexOf(current) === -1) return;
         exeField.value = path;
         var note = document.getElementById("exe-note");
         if (note) {
           note.textContent = path
-            ? "Path switched to " + name + " at " + path + "."
-            : "AccessSlice did not find " + name + " in its standard " +
-              "install places - type the full path to its program.";
+            ? "Путь переключён на " + name + ": " + path + "."
+            : "AccessSlice не нашёл " + name + " в стандартных " +
+              "местах установки. Введите полный путь к программе.";
         }
       });
     });
@@ -298,16 +297,16 @@
           controlSeen = events.length;
           if (data.attention && !attentionSaid && controlAlert) {
             controlAlert.textContent =
-              "The printer is asking a question on its screen. " +
-              "Press the knob on the printer.";
+              "Принтер задаёт вопрос на своём экране. " +
+              "Нажмите ручку на принтере.";
             attentionSaid = true;
           } else if (!data.attention) {
             attentionSaid = false;
           }
           if (data.done) {
             var ended = (data.result === "finished")
-              ? "Done: " + data.name + "."
-              : "Not done: " + data.name + ". " + (data.text || "");
+              ? "Готово: " + data.name + "."
+              : "Не выполнено: " + data.name + ". " + (data.text || "");
             if (controlAlert) controlAlert.textContent = ended;
             controlLine.textContent = ended;
             document.title = ended + " - AccessSlice";
@@ -318,8 +317,7 @@
         })
         .catch(function () {
           controlLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
-            "running?";
+            "Потеряна связь с AccessSlice — программа ещё работает?";
         });
     };
 
@@ -344,8 +342,8 @@
         .then(function (data) {
           if (!data.ok) {
             printerLine.textContent =
-              "Lost contact with the printer: " + data.error +
-              " Use Check again in a moment.";
+              "Потеряна связь с принтером: " + data.error +
+              " Через некоторое время нажмите «Проверить снова».";
             return;
           }
           var list = document.getElementById("printer-lines");
@@ -360,10 +358,10 @@
           if (data.done) {
             var alertEl = document.getElementById("printer-alert");
             var ended = (data.phase === "finished")
-              ? "The print has finished."
+              ? "Печать завершена."
               : (data.phase === "idle")
-                ? "The print has ended; the printer is idle."
-                : "The print has stopped.";
+                ? "Печать закончилась; принтер ожидает."
+                : "Печать остановлена.";
             if (alertEl) alertEl.textContent = ended;
             printerLine.textContent = ended + " " + data.text;
             document.title = ended + " - AccessSlice";
@@ -374,8 +372,7 @@
         })
         .catch(function () {
           printerLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
-            "running?";
+            "Потеряна связь с AccessSlice — программа ещё работает?";
         });
     };
 
@@ -409,8 +406,7 @@
         })
         .catch(function () {
           buildLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
-            "running?";
+            "Потеряна связь с AccessSlice — программа ещё работает?";
         });
     };
 
@@ -443,8 +439,7 @@
         })
         .catch(function () {
           updateLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
-            "running?";
+            "Потеряна связь с AccessSlice — программа ещё работает?";
         });
     };
     setTimeout(updatePoll, 1000);
@@ -482,8 +477,7 @@
         })
         .catch(function () {
           sliceLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
-            "running?";
+            "Потеряна связь с AccessSlice — программа ещё работает?";
         });
     };
 
@@ -510,11 +504,11 @@
           // - an earlier version navigated by itself and that was
           // explicitly unwanted.
           line.textContent =
-            "Found " + data.name + " - do you want to open it in " +
-            "AccessSlice? Choose below.";
+            "Найдено: " + data.name + ". Хотите открыть это в " +
+            "AccessSlice? Выберите ответ ниже.";
           var link = document.getElementById("open-found-link");
           if (link) {
-            link.textContent = "Yes, open " + data.name;
+            link.textContent = "Да, открыть " + data.name;
             link.hidden = false;
             link.focus();
           }
@@ -524,13 +518,13 @@
         // A periodic heartbeat, but not constant live-region chatter.
         if (ticks % 20 === 0) {
           line.textContent =
-            "Still watching the projects folder. Nothing saved yet.";
+            "Наблюдение за папкой проектов продолжается. Ещё ничего не сохранено.";
         }
         setTimeout(poll, 1000);
       })
       .catch(function () {
         line.textContent =
-          "Lost contact with AccessSlice - is the program still running?";
+          "Потеряна связь с AccessSlice — программа ещё работает?";
       });
   }
 

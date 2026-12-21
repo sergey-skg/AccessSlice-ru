@@ -61,31 +61,31 @@ class PhaseWordTests(unittest.TestCase):
                                    "bambulab_spool_wide_modded_v2.gcode"}
         self.assertEqual(creality_lan.job_phase(merged), "idle")
         lines = creality_lan.status_lines(merged)
-        self.assertEqual(lines[0], "The printer is idle.")
-        self.assertIn("Last job: bambulab_spool_wide_modded_v2.gcode, "
-                      "reached 99 percent.", lines)
+        self.assertEqual(lines[0], "Состояние принтера: ожидание.")
+        self.assertIn("Последнее задание: bambulab_spool_wide_modded_v2.gcode, "
+                      "выполнено 99 процентов.", lines)
         text = " ".join(lines)
-        self.assertNotIn("Current job", text)
-        self.assertNotIn("Progress:", text)
-        self.assertNotIn("Time left", text)
-        self.assertIn("Nozzle 30 degrees.", lines)
+        self.assertNotIn("Текущее задание", text)
+        self.assertNotIn("Выполнено:", text)
+        self.assertNotIn("Осталось", text)
+        self.assertIn("Сопло: 30 °C.", lines)
         # A finished or stopped job reads the same way; a running one
         # keeps the running-job lines.
         lines = creality_lan.status_lines({"state": 4, "printProgress": 40,
                                            "printFileName": "/x/a.gcode"})
-        self.assertIn("Last job: a.gcode, reached 40 percent.", lines)
+        self.assertIn("Последнее задание: a.gcode, выполнено 40 процентов.", lines)
         lines = creality_lan.status_lines({"state": 1, "printProgress": 40,
                                            "printLeftTime": 60,
                                            "printFileName": "/x/a.gcode"})
-        self.assertIn("Current job: a.gcode.", lines)
-        self.assertIn("Progress: 40 percent.", lines)
+        self.assertIn("Текущее задание: a.gcode.", lines)
+        self.assertIn("Выполнено: 40 процентов.", lines)
 
     def test_code_3_is_idle_after_a_finished_print(self):
         # Seen live 2026-09-08: the previous job at 100 %, its name still
         # shown, nozzle cold, no error, unchanged after OK on the screen.
         lines = creality_lan.status_lines({"state": 3, "printProgress": 100,
                                            "printFileName": "/x/Cykel.gcode"})
-        self.assertIn("idle after finishing", lines[0])
+        self.assertIn("ожидание после завершения предыдущей печати", lines[0])
         self.assertIn("Cykel.gcode", " ".join(lines))
 
     def test_pre_send_problem_words(self):
@@ -94,11 +94,11 @@ class PhaseWordTests(unittest.TestCase):
             creality_lan.read_status = lambda ip, timeout=8: {
                 "state": 1, "printFileName": "/mnt/x/Cykel.gcode"}
             text = creality_lan.pre_send_problem("1.2.3.4")
-            self.assertIn("Nothing was sent", text)
-            self.assertIn("printing", text)
+            self.assertIn("Задание не отправлено", text)
+            self.assertIn("принтер печатает", text)
             self.assertIn("Cykel.gcode", text)
             creality_lan.read_status = lambda ip, timeout=8: {"state": 5}
-            self.assertIn("paused", creality_lan.pre_send_problem("1.2.3.4"))
+            self.assertIn("приостановил печать", creality_lan.pre_send_problem("1.2.3.4"))
             for idle in ({"state": 0}, {"state": 2}, {"state": 3},
                          {"state": 4}, {}, {"state": "x"}):
                 creality_lan.read_status = lambda ip, timeout=8, d=idle: d
@@ -177,15 +177,15 @@ class MonitorHttpTests(unittest.TestCase):
         self.assertTrue(data["ok"])
         self.assertEqual(data["phase"], "printing")
         self.assertFalse(data["done"])
-        self.assertIn("The printer is printing.", data["lines"])
-        self.assertIn("Progress: 66 percent.", data["lines"])
-        self.assertIn("Progress: 66 percent.", data["text"])
+        self.assertIn("Состояние принтера: печать.", data["lines"])
+        self.assertIn("Выполнено: 66 процентов.", data["lines"])
+        self.assertIn("Выполнено: 66 процентов.", data["text"])
         status, page = self.get("/printer")
         self.assertEqual(status, 200)
         self.assertIn('id="printer-line"', page)
         self.assertIn('data-printer-poll="30"', page)
         self.assertIn('id="printer-alert"', page)
-        self.assertIn("Progress: 66 percent.", page)
+        self.assertIn("Выполнено: 66 процентов.", page)
 
     def test_a_finished_job_is_flagged_done_and_the_page_stops_watching(self):
         H.printer.status["state"] = 2
@@ -194,11 +194,11 @@ class MonitorHttpTests(unittest.TestCase):
             self.assertTrue(data["ok"])
             self.assertEqual(data["phase"], "finished")
             self.assertTrue(data["done"])
-            self.assertIn("The printer is finished.", data["lines"])
+            self.assertIn("Состояние принтера: завершено.", data["lines"])
             status, page = self.get("/printer")
             self.assertEqual(status, 200)
             self.assertNotIn('id="printer-line"', page)
-            self.assertIn("Check again", page)
+            self.assertIn("Проверить снова", page)
         finally:
             H.printer.status["state"] = 1
 
@@ -209,12 +209,12 @@ class MonitorHttpTests(unittest.TestCase):
             self.assertTrue(data["ok"])
             self.assertEqual(data["phase"], "idle")
             self.assertTrue(data["done"])
-            self.assertIn("The printer is idle.", data["lines"])
-            self.assertNotIn("Progress: 66 percent.", data["lines"])
+            self.assertIn("Состояние принтера: ожидание.", data["lines"])
+            self.assertNotIn("Выполнено: 66 процентов.", data["lines"])
             status, page = self.get("/printer")
             self.assertEqual(status, 200)
             self.assertNotIn('id="printer-line"', page)
-            self.assertIn("Last job:", page)
+            self.assertIn("Последнее задание:", page)
         finally:
             H.printer.status["state"] = 1
 
@@ -232,7 +232,7 @@ class MonitorHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         data = json.loads(body)
         self.assertFalse(data["ok"])
-        self.assertIn("Could not reach the printer", data["error"])
+        self.assertIn("Не удалось подключиться к принтеру", data["error"])
 
 
 if __name__ == "__main__":

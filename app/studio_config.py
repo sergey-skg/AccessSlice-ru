@@ -235,14 +235,15 @@ def set_printer(machine_name, slicer_exe, device_serials=None):
     path = conf_path()
     if not path or not path.is_file():
         raise StudioConfError(
-            "Bambu Studio's settings file was not found - has Studio "
-            "been run at least once on this computer?")
+            "Не найден файл настроек Bambu Studio. Запускали ли вы эту программу "
+            "хотя бы один раз на данном компьютере?")
 
     raw = path.read_bytes()
     text = raw.decode("utf-8")
     data, _end = json.JSONDecoder().raw_decode(text)
     presets = data.setdefault("presets", {})
     messages = []
+    changed_settings = False
     # An unverified Studio version gets a caution in the messages; the
     # checksum verification below is what actually refuses on breakage.
     caution = compat.unverified_note(
@@ -251,10 +252,11 @@ def set_printer(machine_name, slicer_exe, device_serials=None):
 
     old_machine = presets.get("machine", "")
     if old_machine != machine_name:
+        changed_settings = True
         old_token = model_token(old_machine)
         new_token = model_token(machine_name)
-        messages.append(f"Studio's printer set to {machine_name} "
-                        f"(was {old_machine or 'not set'}).")
+        messages.append(f"В Studio выбран принтер {machine_name} "
+                        f"(ранее: {old_machine or 'не выбран'}).")
 
         # Remap the print profile and each filament preset to the new
         # printer where a same-named preset exists.
@@ -268,7 +270,7 @@ def set_printer(machine_name, slicer_exe, device_serials=None):
                                  default=f"0.20mm Standard @BBL {new_token}")
             if new_process != old_process:
                 presets["process"] = new_process
-                messages.append(f"Print profile changed to {new_process}.")
+                messages.append(f"Профиль печати изменён на {new_process}.")
 
         old_filaments = presets.get("filaments", [])
         new_filaments = [_remap(f, old_token, new_token, filaments)
@@ -277,8 +279,8 @@ def set_printer(machine_name, slicer_exe, device_serials=None):
                       if a != b)
         if changed:
             presets["filaments"] = new_filaments
-            messages.append(f"{changed} filament preset(s) switched to "
-                            f"their {new_token} versions.")
+            messages.append(f"Профилей филамента, переключённых на варианты "
+                            f"для {new_token}: {changed}.")
 
         presets["machine"] = machine_name
 
@@ -286,18 +288,19 @@ def set_printer(machine_name, slicer_exe, device_serials=None):
     serial = (device_serials or {}).get(model_name(machine_name), "")
     app_section = data.setdefault("app", {})
     if serial and app_section.get("user_last_selected_machine") != serial:
+        changed_settings = True
         app_section["user_last_selected_machine"] = serial
-        messages.append(f"Device page switched to the "
+        messages.append(f"На странице «Устройство» выбран принтер "
                         f"{model_name(machine_name)}.")
     elif not serial:
-        messages.append(f"No device serial known for "
-                        f"{model_name(machine_name)} - if the Device "
-                        f"page shows another printer, pick it there "
-                        f"once.")
+        messages.append(f"Серийный номер принтера {model_name(machine_name)} "
+                        "неизвестен. Если на странице «Устройство» указан "
+                        "другой принтер, один раз выберите нужный вручную.")
 
-    if not any(m.startswith(("Studio's printer", "Device page"))
-               for m in messages):
-        return ([f"Studio is already set to {machine_name}."]
+    if not changed_settings:
+        if messages:
+            return messages + ([caution] if caution else [])
+        return ([f"В Bambu Studio уже выбран принтер {machine_name}."]
                 + ([caution] if caution else []))
 
     # Rebuild the file: JSON with LF endings is what the checksum
@@ -321,10 +324,10 @@ def set_printer(machine_name, slicer_exe, device_serials=None):
             or stated != recomputed):
         shutil.copy2(backup, path)
         raise StudioConfError(
-            "The rewritten Studio settings file did not verify; the "
-            "backup was restored and nothing changed.")
+            "Проверка изменённого файла настроек Bambu Studio не пройдена. "
+            "Восстановлена резервная копия, изменения не сохранены.")
 
-    messages.append(f"Backup kept: {backup.name}.")
+    messages.append(f"Резервная копия сохранена: {backup.name}.")
     if caution:
         messages.append(caution)
     return messages

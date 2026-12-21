@@ -28,6 +28,25 @@ from errors import ProjectError
 from slicer_project import ProjectSession
 
 
+def _ru_word(n, one, few, many):
+    """1 объект, 2 объекта, 5 объектов; дробные — как «2»."""
+    try:
+        number = abs(float(n))
+    except (TypeError, ValueError):
+        return many
+    if number != number or number == float("inf"):
+        return many
+    if abs(number - round(number)) > 1e-6:
+        return few
+    n_abs = int(round(number))
+    n10, n100 = n_abs % 10, n_abs % 100
+    if n10 == 1 and n100 != 11:
+        return one
+    if 2 <= n10 <= 4 and not 12 <= n100 <= 14:
+        return few
+    return many
+
+
 class PrusaProjectSession(ProjectSession):
 
     # The keys the 100%-infill question works on (base: Bambu's).
@@ -58,18 +77,18 @@ class PrusaProjectSession(ProjectSession):
             self.entries = engine.load_entries(self.path)
         except Exception as e:
             raise ProjectError(
-                f"Could not read the file as a 3MF archive: {e}")
+                f"Не удалось прочитать файл как архив 3MF: {e}")
         self._shape_cache = {}
         self._preflight_cache = {}
         for entry in (engine.MODEL_ENTRY, prusa_format.CONFIG_ENTRY,
                       prusa_format.MODEL_CONFIG_ENTRY):
             if entry not in self.entries:
                 raise ProjectError(
-                    f"This file is missing {entry}, so it is not a saved "
-                    "PrusaSlicer project (a plain 3MF model has no "
-                    "settings inside). Open the model in PrusaSlicer, "
-                    "save the project once (Ctrl+S), and try again - or "
-                    "start from the model file on the Start page.")
+                    f"В этом файле нет {entry}, поэтому это не сохранённый "
+                    "проект PrusaSlicer (в обычной модели 3MF нет "
+                    "настроек внутри). Откройте модель в PrusaSlicer, "
+                    "один раз сохраните проект (Ctrl+S) и попробуйте "
+                    "снова — или начните с файла модели на главной.")
         try:
             self.model_xml = self.entries[engine.MODEL_ENTRY].decode("utf-8")
             self.ms_xml = self.entries[
@@ -78,16 +97,17 @@ class PrusaProjectSession(ProjectSession):
                 prusa_format.CONFIG_ENTRY].decode("utf-8")
         except UnicodeDecodeError as e:
             raise ProjectError(
-                "A text entry inside this project is damaged (not valid "
-                f"UTF-8: {e}). Open the model in PrusaSlicer and save the "
-                "project again to get a clean file.")
+                "Текстовая запись внутри этого проекта повреждена "
+                f"(недействительный UTF-8: {e}). Откройте модель в "
+                "PrusaSlicer и сохраните проект снова, чтобы получить "
+                "чистый файл.")
         self.config_header, self.settings = prusa_format.parse_config(
             config_text)
         if not self.settings:
             raise ProjectError(
-                "The settings entry of this project holds no settings, "
-                "so this is not a normal PrusaSlicer project. Save the "
-                "project from PrusaSlicer once and try again.")
+                "В записи настроек этого проекта нет настроек, "
+                "поэтому это не обычный проект PrusaSlicer. Сохраните "
+                "проект из PrusaSlicer один раз и попробуйте снова.")
         try:
             st = self.path.stat()
             self._loaded_stat = (st.st_mtime_ns, st.st_size)
@@ -98,41 +118,44 @@ class PrusaProjectSession(ProjectSession):
     def _structure_check(self):
         notes = []
         self.application = (prusa_format.generator_line(self.config_header)
-                            or "(unknown application)")
+                            or "(неизвестная программа)")
         caution = self._compat.unverified_note(self.application,
-                                               "This project")
+                                               "Этот проект")
         if caution:
-            notes.append("Project note: " + caution)
+            notes.append("Примечание к проекту: " + caution)
         if (self.slicer_exe
                 and self._profiles.library_root(self.slicer_exe) is None):
             notes.append(
-                "Project note: PrusaSlicer's preset library was not "
-                "found, so preset switching is unavailable. Run "
-                "PrusaSlicer's configuration wizard once, or check the "
-                "slicer path in Settings.")
+                "Примечание к проекту: библиотека пресетов PrusaSlicer "
+                "не найдена, поэтому смена пресетов недоступна. Один раз "
+                "запустите мастер настройки PrusaSlicer (Configuration "
+                "Wizard) или проверьте путь к слайсеру в «Настройках».")
         items = list(engine.find_items(self.model_xml))
         malformed = sum(1 for _id, nums in items if len(nums) < 12)
         if malformed:
             notes.append(
-                f"Project note: {malformed} object position(s) could not "
-                "be read and will not appear on the Placement tab.")
+                f"Примечание к проекту: не удалось прочитать положение "
+                f"{malformed} "
+                f"{_ru_word(malformed, 'объекта', 'объектов', 'объектов')}. "
+                "Они не появятся на вкладке «Расположение».")
         if not items:
             notes.append(
-                "Project note: no printable objects were found in this "
-                "project - the Placement and per-object controls will "
-                "be empty.")
+                "Примечание к проекту: в этом проекте не найдено "
+                "печатаемых объектов — вкладка «Расположение» и "
+                "настройки отдельных объектов будут пустыми.")
         multi = [e["name"] for e in prusa_format.object_entries(
             self.ms_xml).values() if e["instances"] > 1]
         if multi:
             notes.append(
-                "Project note: " + ", ".join(multi)
-                + (" is" if len(multi) == 1 else " are")
-                + " printed as several copies (instances); AccessSlice "
-                "reads and moves the first copy only.")
+                "Примечание к проекту: " + ", ".join(multi)
+                + (" печатается" if len(multi) == 1 else " печатаются")
+                + " в нескольких копиях (экземплярах); AccessSlice "
+                "читает и перемещает только первую копию.")
         if not self.settings.get("printer_settings_id"):
             notes.append(
-                "Project note: the project does not name its printer, "
-                "so preset lists cannot be filtered to your machine.")
+                "Примечание к проекту: проект не называет свой принтер, "
+                "поэтому списки пресетов нельзя отфильтровать по вашей "
+                "машине.")
         self.structure_notes = notes
 
     # ---------------------------------------------------------- objects
@@ -149,7 +172,7 @@ class PrusaProjectSession(ProjectSession):
             entry = meta.get(objectid, {})
             result.append({
                 "id": objectid,
-                "name": entry.get("name") or f"object {objectid}",
+                "name": entry.get("name") or f"объект {objectid}",
                 "x": nums[9], "y": nums[10], "z": nums[11],
                 "extruder": entry.get("overrides", {}).get("extruder"),
             })
@@ -180,8 +203,7 @@ class PrusaProjectSession(ProjectSession):
 
     def stage_replate(self, objectid, target_plate_id):
         raise ProjectError(
-            "A PrusaSlicer project has a single bed, so there is no "
-            "other plate to move to.")
+            "В проекте PrusaSlicer один стол, поэтому переносить некуда.")
 
     def planned_layout(self):
         return {"1": (0.0, 0.0)}
@@ -237,7 +259,7 @@ class PrusaProjectSession(ProjectSession):
 
     def stage_filament_map(self, new_map, plate_id=None):
         raise ProjectError(
-            "PrusaSlicer projects have no filament-to-nozzle map.")
+            "В проектах PrusaSlicer нет сопоставления филамента с соплом.")
 
     def plate_size(self):
         return prusa_format.bed_size(self.settings)
@@ -261,30 +283,32 @@ class PrusaProjectSession(ProjectSession):
         for i in range(count):
             label = ids[i] if i < len(ids) else ""
             ftype = types[i] if i < len(types) else ""
-            names.append(label or ftype or f"Filament {i + 1}")
+            names.append(label or ftype or f"Филамент {i + 1}")
         return names
 
     def summary(self):
         lines = []
         objs = self.objects()
-        plural = "s" if len(objs) != 1 else ""
-        lines.append(f"{len(objs)} object{plural}: "
-                     + ", ".join(o["name"] for o in objs))
+        n_obj = len(objs)
+        lines.append(
+            f"{n_obj} {_ru_word(n_obj, 'объект', 'объекта', 'объектов')}: "
+            + ", ".join(o["name"] for o in objs))
         printer = self.settings.get("printer_settings_id")
         staged = self.staged_preset("machine")
         if staged and staged != printer:
-            lines.append(f"Printer: {staged} (staged, not saved)")
+            lines.append(f"Принтер: {staged} (подготовлено, не сохранено)")
         elif printer:
-            lines.append(f"Printer: {printer}")
+            lines.append(f"Принтер: {printer}")
         profile = self.settings.get("print_settings_id")
         staged = self.staged_preset("process")
         if staged and staged != profile:
-            lines.append(f"Print profile: {staged} (staged, not saved)")
+            lines.append(
+                f"Профиль печати: {staged} (подготовлено, не сохранено)")
         elif profile:
-            lines.append(f"Print profile: {profile}")
+            lines.append(f"Профиль печати: {profile}")
         size = self.plate_size()
         if size:
-            lines.append(f"Bed: {size[0]:g} by {size[1]:g} mm")
+            lines.append(f"Стол: {size[0]:g} на {size[1]:g} мм")
         return lines
 
     # ------------------------------------------------------- questions
@@ -322,9 +346,9 @@ class PrusaProjectSession(ProjectSession):
                 ms_xml, change["objectid"], change["key"], change["new"])
         except KeyError:
             raise ProjectError(
-                f"Object {change['objectid']} has no settings block in "
-                "this project - save it from PrusaSlicer once and try "
-                "again.")
+                f"У объекта {change['objectid']} нет блока настроек в "
+                "этом проекте — сохраните его из PrusaSlicer один раз "
+                "и попробуйте снова.")
 
     def save(self):
         """The base class's safe save, writing PrusaSlicer's entries:
@@ -332,7 +356,7 @@ class PrusaProjectSession(ProjectSession):
         changed-settings bookkeeping exists in this format - the
         values in the file are the truth."""
         if not self.pending:
-            return ["No changes to save."]
+            return ["Нет изменений для сохранения."]
         self._ensure_fresh("saving")
 
         model_xml = self.model_xml
@@ -358,8 +382,8 @@ class PrusaProjectSession(ProjectSession):
                 continue  # applied together below
             else:
                 raise ProjectError(
-                    f"A staged change of kind {change['kind']} cannot be "
-                    "written into a PrusaSlicer project.")
+                    f"Подготовленное изменение вида {change['kind']} "
+                    "нельзя записать в проект PrusaSlicer.")
 
         entries, model_xml, ms_xml = self._apply_object_ops(
             dict(self.entries), model_xml, ms_xml, {})
@@ -374,34 +398,35 @@ class PrusaProjectSession(ProjectSession):
         except OSError as e:
             try:
                 shutil.copy2(backup, self.path)
-                restored = ("The original file was restored from the "
-                            "backup, so nothing is lost.")
+                restored = ("Исходный файл восстановлен из резервной "
+                            "копии, ничего не потеряно.")
             except OSError:
-                restored = (f"Restoring the backup also failed - the "
-                            f"last good version is still in the "
-                            f"backups folder as {backup.name}.")
+                restored = (f"Восстановить резервную копию тоже не "
+                            f"удалось — последняя хорошая версия всё ещё "
+                            f"лежит в папке резервных копий как "
+                            f"{backup.name}.")
             raise ProjectError(
-                f"The project file could not be written ({e}). If it is "
-                "open in PrusaSlicer, close it there and save again. "
+                f"Не удалось записать файл проекта ({e}). Если он открыт "
+                "в PrusaSlicer, закройте его там и сохраните снова. "
                 + restored)
         problems = self._verify(list(entries.keys()), len(settings))
         if problems:
             shutil.copy2(backup, self.path)
             raise ProjectError(
-                "Verification failed, so the original file was restored "
-                "untouched. Problems: " + "; ".join(problems))
+                "Проверка не пройдена, поэтому исходный файл восстановлен "
+                "без изменений. Проблемы: " + "; ".join(problems))
 
         count = len(self.pending)
         for change in self.pending:
             self._drop_import_source(change)
         self.pending = []
         self._load()
-        plural = "s" if count != 1 else ""
         return [
-            f"Saved and verified: {count} change{plural} written to "
-            f"{self.path.name}.",
-            f"The previous version is kept in the backups folder as "
-            f"{backup.name} - see the Backups tab.",
+            f"Сохранено и проверено: {count} "
+            f"{_ru_word(count, 'изменение', 'изменения', 'изменений')} "
+            f"записано в {self.path.name}.",
+            f"Предыдущая версия хранится в папке резервных копий как "
+            f"{backup.name} — см. вкладку «Резервные копии».",
         ]
 
     def _verify(self, expected_names, expected_keys):
@@ -415,16 +440,17 @@ class PrusaProjectSession(ProjectSession):
                     ET.fromstring(z.read(prusa_format.MODEL_CONFIG_ENTRY))
                 except ET.ParseError as e:
                     problems.append(
-                        f"{prusa_format.MODEL_CONFIG_ENTRY} is not "
-                        f"well-formed XML: {e}")
+                        f"{prusa_format.MODEL_CONFIG_ENTRY} — "
+                        f"некорректный XML: {e}")
                 _header, settings = prusa_format.parse_config(
                     z.read(prusa_format.CONFIG_ENTRY).decode("utf-8"))
                 if len(settings) != expected_keys:
                     problems.append(
-                        f"{prusa_format.CONFIG_ENTRY} reads back with "
-                        f"{len(settings)} settings instead of "
-                        f"{expected_keys}")
+                        f"{prusa_format.CONFIG_ENTRY} при повторном "
+                        f"чтении содержит {len(settings)} "
+                        f"{_ru_word(len(settings), 'настройку', 'настройки', 'настроек')} "
+                        f"вместо {expected_keys}")
         except Exception as e:
-            problems.append(f"could not re-read the project: {e}")
+            problems.append(f"не удалось перечитать проект: {e}")
         return problems
 

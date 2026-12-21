@@ -13,10 +13,13 @@ import os
 import shutil
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import support
 import webui
 import edit_bambu_3mf as engine
+from errors import EmptyPlateError
 from slicer_project import ProjectError, ProjectSession
 
 # The large real specimens are not in the repository; a developer who
@@ -211,9 +214,28 @@ class EmptyPlateTests(TwoPlateCase):
 
     def test_one_plate_copy_refuses_an_empty_plate(self):
         import slicer_project
-        with self.assertRaises(ProjectError):
+        with self.assertRaises(EmptyPlateError):
             slicer_project.one_plate_copy(self.project, "2",
                                           self.sandbox / "copy.3mf")
+
+    def test_empty_plate_stops_slice_and_cleans_up_temporary_copy(self):
+        import server
+
+        folder = self.sandbox / "single-plate"
+        folder.mkdir()
+        engine = Mock()
+        preview = Mock()
+        config = {"slicer_exe": str(self.project)}  # Only path existence is checked.
+        with patch.object(server, "backend_for", return_value=SimpleNamespace(engine=engine)), \
+             patch.object(server.tempfile, "mkdtemp", return_value=str(folder)), \
+             patch.dict(server.state, {"slice_job": None, "preview": preview}):
+            with self.assertRaises(EmptyPlateError):
+                server.Handler._post_slice(Mock(), self.session(), config,
+                                           lambda key, default: "2")
+            self.assertIsNone(server.state["slice_job"])
+        preview.reset.assert_not_called()
+        engine.SliceJob.assert_not_called()
+        self.assertFalse(folder.exists())
 
 
 class UnplacedObjectTests(TwoPlateCase):

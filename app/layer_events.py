@@ -45,11 +45,11 @@ TEMPLATE = 3
 CUSTOM = 4
 
 TYPE_WORDS = {
-    COLOR_CHANGE: "colour change (manual filament swap)",
-    PAUSE: "pause",
-    TOOL_CHANGE: "filament change",
-    TEMPLATE: "template G-code",
-    CUSTOM: "custom G-code",
+    COLOR_CHANGE: "смена цвета (ручная замена филамента)",
+    PAUSE: "пауза",
+    TOOL_CHANGE: "смена филамента",
+    TEMPLATE: "шаблонный G-код",
+    CUSTOM: "пользовательский G-код",
 }
 
 # The gcode attribute Bambu Studio writes for a tool change (any value
@@ -293,28 +293,27 @@ def covered_words(below, above):
     lost = sum(open_below) - sum(open_above)
     closed = len(open_below) - len(open_above)
     if closed > 0 and lost >= MIN_OPENING_MM2:
-        what = ("an opening" if closed == 1
-                else f"{closed} openings")
-        return (f"{what} that is open in the last layer before the "
-                "pause gets covered by the next layer (about "
-                f"{area_words(lost)}): anything placed in it is sealed "
-                "in")
+        what = ("одно отверстие" if closed == 1
+                else f"{closed} отверстия")
+        return (f"{what}, открытое на последнем слое перед паузой, "
+                f"закрывается следующим слоем (примерно {area_words(lost)}). "
+                "Всё, что будет помещено внутрь, окажется запечатано.")
     if lost >= MIN_OPENING_MM2 and open_below:
-        return (f"the openings narrow by about {area_words(lost)} in "
-                "the next layer (a sloping roof or a dome is closing)")
+        return (f"отверстия сужаются примерно на {area_words(lost)} "
+                "на следующем слое: формируется наклонная крыша или купол")
     if open_below and len(open_below) == len(open_above):
         n = len(open_below)
-        what = "an opening" if n == 1 else f"{n} openings"
-        verb = "stays" if n == 1 else "stay"
-        return (f"{what} ({area_words(sum(open_below))}) {verb} open in "
-                "the next layer: nothing is covered here yet")
+        what = "одно отверстие" if n == 1 else f"{n} отверстия"
+        return (f"{what} ({area_words(sum(open_below))}) остаются "
+                "открытыми на следующем слое: пока ничего не закрывается")
     return ""
 
 
 def area_words(mm2):
     """'78 square mm, about the size of a 10 mm circle'."""
     d = 2 * math.sqrt(mm2 / math.pi)
-    return f"{mm2:.0f} square mm, about the size of a {d:.0f} mm circle"
+    return (f"{mm2:.0f} квадратных миллиметров, примерно как "
+            f"круг диаметром {d:.0f} мм")
 
 
 def covered_heights(verts, tris, tops):

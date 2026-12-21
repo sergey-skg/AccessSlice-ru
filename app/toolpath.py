@@ -46,24 +46,24 @@ import bgcode
 # light and the dark plate and to keep the wall/infill/support
 # families recognisable at a glance.
 KINDS = [
-    ("travel", "Travel move (no extrusion)", "#8a94a6"),
-    ("outer_wall", "Outer wall", "#e5533d"),
-    ("inner_wall", "Inner wall", "#f0a13a"),
-    ("overhang_wall", "Overhang wall", "#2d7ff9"),
-    ("sparse_infill", "Sparse infill", "#a34fd6"),
-    ("solid_infill", "Internal solid infill", "#7c4dbd"),
-    ("top_surface", "Top surface", "#e04b8b"),
-    ("bottom_surface", "Bottom surface", "#4f7fe0"),
-    ("bridge", "Bridge", "#3fb3c7"),
-    ("gap_fill", "Gap fill", "#e8c93a"),
-    ("support", "Support", "#3aae5c"),
-    ("support_interface", "Support interface", "#1f7a3e"),
-    ("skirt_brim", "Skirt or brim", "#6fa8ff"),
-    ("prime_tower", "Prime tower", "#9aa3b5"),
-    ("ironing", "Ironing", "#ff8fc8"),
-    ("custom", "Start-up, end and custom code", "#6b7280"),
-    ("wipe", "Wipe (retraction move)", "#b8bfcb"),
-    ("other", "Other", "#c084fc"),
+    ("travel", "Перемещение без экструзии", "#8a94a6"),
+    ("outer_wall", "Внешняя стенка", "#e5533d"),
+    ("inner_wall", "Внутренняя стенка", "#f0a13a"),
+    ("overhang_wall", "Стенка на свесе", "#2d7ff9"),
+    ("sparse_infill", "Разреженное заполнение", "#a34fd6"),
+    ("solid_infill", "Внутреннее сплошное заполнение", "#7c4dbd"),
+    ("top_surface", "Верхняя поверхность", "#e04b8b"),
+    ("bottom_surface", "Нижняя поверхность", "#4f7fe0"),
+    ("bridge", "Мост", "#3fb3c7"),
+    ("gap_fill", "Заполнение зазоров", "#e8c93a"),
+    ("support", "Поддержка", "#3aae5c"),
+    ("support_interface", "Контактный слой поддержки", "#1f7a3e"),
+    ("skirt_brim", "Юбка или кайма", "#6fa8ff"),
+    ("prime_tower", "Башня очистки", "#9aa3b5"),
+    ("ironing", "Разглаживание", "#ff8fc8"),
+    ("custom", "Стартовый, конечный и пользовательский код", "#6b7280"),
+    ("wipe", "Очистка сопла (ретракт)", "#b8bfcb"),
+    ("other", "Другое", "#c084fc"),
 ]
 KIND_INDEX = {key: i for i, (key, _n, _c) in enumerate(KINDS)}
 TRAVEL = KIND_INDEX["travel"]
@@ -437,8 +437,8 @@ def facts(tp, plate_size=None):
 def friendly_mm(mm):
     """Extrusion length in words: metres above a metre, else mm."""
     if mm >= 1000:
-        return f"{mm / 1000:.1f} m"
-    return f"{mm:.0f} mm"
+        return f"{mm / 1000:.1f} м"
+    return f"{mm:.0f} мм"
 
 
 # ---------------------------------------------------- reading files
@@ -468,11 +468,11 @@ def gcode_text(path, plate=None):
     if path.suffix.lower() == ".3mf":
         plates = plates_in_output(path)
         if not plates:
-            raise ValueError("The sliced file holds no G-code.")
+            raise ValueError("В нарезанном файле нет G-кода.")
         if plate in (None, "", "0"):
             plate = plates[0]
         if str(plate) not in plates:
-            raise ValueError(f"The sliced file holds no plate {plate}.")
+            raise ValueError(f"В нарезанном файле нет стола {plate}.")
         with zipfile.ZipFile(path) as z:
             return z.read(f"Metadata/plate_{plate}.gcode").decode(
                 "utf-8", "replace")

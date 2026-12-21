@@ -68,8 +68,8 @@
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   } catch (err) {
-    say("The 3D view could not start in this browser (no WebGL). " +
-        "Everything on this page still works without it.");
+    say("Трёхмерный вид не запустился в этом браузере, потому что нет WebGL. " +
+        "Всё на этой странице по-прежнему работает без него.");
     return;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -308,10 +308,10 @@
     var todo = data.objects.filter(function (o) { return o.has_mesh; });
     var done = 0, total = todo.length;
     if (!total) {
-      say(data.objects.length ? "No readable shapes to draw." : "");
+      say(data.objects.length ? "Нет форм, которые можно прочитать и нарисовать." : "");
       return;
     }
-    say("Loading shapes for the 3D view: 0 of " + total + ".");
+    say("Загрузка форм для трёхмерного вида: 0 из " + total + ".");
     var queue = todo.slice();
     function next() {
       if (token !== loadToken) return;
@@ -340,7 +340,7 @@
           done += 1;
           if (token !== loadToken) return;
           if (done < total) {
-            say("Loading shapes for the 3D view: " + done + " of " + total + ".");
+            say("Загрузка форм для трёхмерного вида: " + done + " из " + total + ".");
             next();
           } else {
             say(loadedSentence());
@@ -351,12 +351,34 @@
     next(); next(); next();
   }
 
+  function ruUnit(n, one, few, many) {
+    var num = Number(n);
+    if (!isFinite(num)) return String(n);
+    var nearest = Math.round(num);
+    if (Math.abs(num - nearest) > 1e-6) return num + " " + few;
+    var n100 = Math.abs(nearest) % 100;
+    var n10 = n100 % 10;
+    var word = (n100 > 10 && n100 < 20) ? many
+      : (n10 === 1) ? one
+      : (n10 >= 2 && n10 <= 4) ? few
+      : many;
+    return nearest + " " + word;
+  }
+
   function loadedSentence() {
     var over = data.objects.filter(function (o) { return o.off_plate; });
-    var text = "3D view ready: " + data.objects.length + " object" +
-      (data.objects.length === 1 ? "" : "s") + " drawn.";
+    var n = data.objects.length;
+    var nearest = Math.round(Number(n));
+    var n100 = Math.abs(nearest) % 100;
+    var n10 = n100 % 10;
+    var drawn = (n100 > 10 && n100 < 20) ? "нарисовано"
+      : (n10 === 1) ? "нарисован"
+      : (n10 >= 2 && n10 <= 4) ? "нарисованы"
+      : "нарисовано";
+    var text = "Трёхмерный вид готов: " +
+      ruUnit(n, "объект", "объекта", "объектов") + " " + drawn + ".";
     if (over.length) {
-      text += " Hanging over the plate edge: " +
+      text += " Выступает за край стола: " +
         over.map(function (o) { return o.name; }).join(", ") + ".";
     }
     return text;
@@ -405,10 +427,10 @@
         if (from === "view") fs.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }
       if (from === "button") frameObject(obj);
-      say(obj.name + " selected" + (from === "view" ? " from the 3D view" : "") +
-          (obj.off_plate ? ". It hangs over the plate edge." : "."));
+      say("Объект " + obj.name + (from === "view" ? " выбран в трёхмерном виде" : " выбран") +
+          (obj.off_plate ? ". Он выступает за край стола." : "."));
     } else if (previous) {
-      say("Nothing selected.");
+      say("Ничего не выбрано.");
     }
     render();
   }
@@ -458,13 +480,13 @@
       sw.className = "swatch"; sw.style.background = key; sw.setAttribute("aria-hidden", "true");
       li.appendChild(sw);
       li.appendChild(document.createTextNode(
-        "Filament colour " + key + (Object.keys(seen).length === 1 && data.objects.length === 1
+        "Цвет филамента " + key + (Object.keys(seen).length === 1 && data.objects.length === 1
           ? " (" + o.name + ")" : "")));
       legendEl.appendChild(li);
     });
-    var extra = [["Selected object", "#" + accent.getHexString()],
-                 ["Hangs over the plate edge", "#" + offColour.getHexString()]];
-    if (data.keepout) extra.push(["Keep-out corner of the printer", "#" + offColour.getHexString()]);
+    var extra = [["Выбранный объект", "#" + accent.getHexString()],
+                 ["Выступает за край стола", "#" + offColour.getHexString()]];
+    if (data.keepout) extra.push(["Недоступный угол принтера", "#" + offColour.getHexString()]);
     extra.forEach(function (e) {
       var li = document.createElement("li");
       var sw = document.createElement("span");
@@ -484,16 +506,16 @@
       var el = document.querySelector('[data-view-note="' + o.id + '"]');
       if (!el) return;
       if (o.off_plate) {
-        el.textContent = "In the 3D view this object hangs over the plate edge.";
+        el.textContent = "В трёхмерном виде этот объект выступает за край стола.";
       } else if (!o.has_mesh) {
-        el.textContent = "Its shape could not be read, so it is not drawn.";
+        el.textContent = "Его форму не удалось прочитать, поэтому он не нарисован.";
       }
     });
     if (summaryEl) {
       var over = data.objects.filter(function (o) { return o.off_plate; });
       if (over.length) {
-        summaryEl.textContent = summaryEl.textContent.replace(/\s*Hanging over.*$/, "") +
-          " Hanging over the plate edge: " +
+        summaryEl.textContent = summaryEl.textContent.replace(/\s*(?:Hanging over|Выступает за край стола).*$/, "") +
+          " Выступает за край стола: " +
           over.map(function (o) { return o.name; }).join(", ") + ".";
       }
     }
@@ -508,7 +530,7 @@
       url += (plateSelect.value === "all") ? "?all=1"
            : "?plate=" + encodeURIComponent(plateSelect.value);
     }
-    say("Loading the 3D view.");
+    say("Загружается трёхмерный вид.");
     fetch(url).then(function (r) { return r.json(); }).then(function (d) {
       if (token !== loadToken) return;
       if (d.error) { say(d.error); return; }
@@ -528,7 +550,7 @@
       toggleButtons().forEach(function (b) { b.hidden = false; });
       loadMeshes(token);
     }).catch(function () {
-      say("The 3D view could not load its data - is AccessSlice still running?");
+      say("Не удалось загрузить данные трёхмерного вида — AccessSlice ещё работает?");
     });
   }
 
@@ -657,7 +679,7 @@
     var fy = document.getElementById("f-y__" + id);
     var form = document.querySelector('form[action="/project/placement"]');
     if (!fx || !fy || !form) {
-      say("The move could not be staged: the position fields were not found.");
+      say("Не удалось подготовить перемещение: поля положения не найдены.");
       return;
     }
     // The fields hold the model's real centre (its bounding box's),
@@ -669,8 +691,8 @@
     }
     fx.value = (Math.round((wx - o[0] + offX) * 10) / 10).toString();
     fy.value = (Math.round((wy - o[1] + offY) * 10) / 10).toString();
-    say("Moving " + (obj ? obj.name : "the object") + " to X " + fx.value +
-        ", Y " + fy.value + " - staging the change.");
+    say("Перемещается " + (obj ? obj.name : "объект") + " в точку X " + fx.value +
+        ", Y " + fy.value + ". Изменение подготавливается.");
     saveView();
     try { sessionStorage.setItem("accessslice-focus", fx.id); } catch (err) { /* fine */ }
     var apply = document.getElementById("btn-apply-placement");
@@ -683,21 +705,21 @@
     var el = document.getElementById(id);
     if (el) el.addEventListener("click", fn);
   }
-  on("view-fit", function () { fitPlate(); say("View fitted to the plate."); });
+  on("view-fit", function () { fitPlate(); say("Вид подогнан под стол."); });
   on("view-top", function () {
     view.theta = -Math.PI / 2; view.phi = 0.02; applyCamera(); saveView();
-    say("Viewing from above.");
+    say("Вид сверху.");
   });
   on("view-front", function () {
     view.theta = -Math.PI / 2; view.phi = Math.PI / 2 - 0.12; applyCamera(); saveView();
-    say("Viewing from the front.");
+    say("Вид спереди.");
   });
   on("view-angle", function () {
     view.theta = -Math.PI / 2 + 0.55; view.phi = 0.95; applyCamera(); saveView();
-    say("Viewing from the front left, above.");
+    say("Вид спереди слева, сверху.");
   });
-  on("view-zoom-in", function () { zoomBy(0.75); say("Zoomed in."); });
-  on("view-zoom-out", function () { zoomBy(1.33); say("Zoomed out."); });
+  on("view-zoom-in", function () { zoomBy(0.75); say("Вид приближен."); });
+  on("view-zoom-out", function () { zoomBy(1.33); say("Вид отдалён."); });
 
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("button.view-select");

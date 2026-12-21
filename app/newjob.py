@@ -197,7 +197,7 @@ def create_project(exe, donor_path, model_paths, target_path):
         # A private, marked copy of the donor: the user's project is
         # never touched, and its objects are recognisable after the
         # merge whatever ids the engine gives them.
-        build_job.stage("Preparing the settings of "
+        build_job.stage("Подготовка настроек "
                         f"{donor_path.name}.")
         marked_donor = staging / "donor.3mf"
         shutil.copy2(donor_path, marked_donor)
@@ -206,8 +206,8 @@ def create_project(exe, donor_path, model_paths, target_path):
         # The engine's command line refuses every STEP file (see
         # step_mesh), so STEP models go in as AccessSlice's own mesh.
         if any(step_mesh.is_step(m) for m in models):
-            build_job.stage("Turning the STEP file into a mesh the "
-                            "slicer's engine can read.")
+            build_job.stage("Преобразование файла STEP в сетку, "
+                            "которую движок слайсера может прочитать.")
         engine_models = step_mesh.meshable_models(models, staging)
 
         out_name = "new-project.3mf"
@@ -216,10 +216,10 @@ def create_project(exe, donor_path, model_paths, target_path):
         result = None
         for attempt in range(1, MERGE_ATTEMPTS + 1):
             build_job.stage(
-                "The slicer's engine is reading the model and building "
-                "the project." if attempt == 1 else
-                "The slicer's engine stopped unexpectedly, which it "
-                f"sometimes does; trying again (attempt {attempt} of "
+                "Движок слайсера читает модель и собирает "
+                "проект." if attempt == 1 else
+                "Движок слайсера неожиданно остановился, что иногда "
+                f"бывает; повтор (попытка {attempt} из "
                 f"{MERGE_ATTEMPTS}).")
             for leftover in (out_name, "result.json"):
                 (staging / leftover).unlink(missing_ok=True)
@@ -231,14 +231,14 @@ def create_project(exe, donor_path, model_paths, target_path):
                               stdin=subprocess.DEVNULL)
             except subprocess.TimeoutExpired:
                 raise ProjectError(
-                    "The slicer engine was still building the project "
-                    f"after {MERGE_TIMEOUT_S // 60} minutes and was "
-                    "stopped. Try again, or use the guided way further "
-                    "down the Start page.")
+                    "Движок слайсера всё ещё собирал проект спустя "
+                    f"{MERGE_TIMEOUT_S // 60} минут, и его остановили. "
+                    "Попробуйте снова или воспользуйтесь пошаговым "
+                    "способом ниже на главной.")
             except OSError as e:
                 raise ProjectError(
-                    f"The slicer engine could not be started ({e}). "
-                    "Check the slicer path on the Settings page.")
+                    f"Не удалось запустить движок слайсера ({e}). "
+                    "Проверьте путь к слайсеру на странице «Настройки».")
             # The exe is a GUI-subsystem binary: result.json is the
             # truth. None at all means the engine crashed before its
             # end (0xC0000409, about one merge in four on Studio 2.9 -
@@ -252,33 +252,33 @@ def create_project(exe, donor_path, model_paths, target_path):
                 result = None
         if result is None:
             raise ProjectError(
-                "The slicer engine stopped unexpectedly "
-                f"{MERGE_ATTEMPTS} times in a row while building the "
-                "project, without saying why. Try again, or use the "
-                "guided way further down the Start page.")
+                "Движок слайсера неожиданно остановился "
+                f"{MERGE_ATTEMPTS} раза подряд при сборке проекта, "
+                "не объяснив причину. Попробуйте снова или "
+                "воспользуйтесь пошаговым способом ниже на главной.")
         if result.get("return_code") != 0:
             raise ProjectError(
-                "The slicer engine could not build the project. Its "
-                f"own message: {result.get('error_string')}")
+                "Движок слайсера не смог собрать проект. Его "
+                f"собственное сообщение: {result.get('error_string')}")
         made = staging / out_name
         if not made.is_file():
             raise ProjectError(
-                "The slicer engine reported success but wrote no "
-                "project file. Try again, or use the guided way "
-                "further down the Start page.")
+                "Движок слайсера сообщил об успехе, но не записал "
+                "файл проекта. Попробуйте снова или воспользуйтесь "
+                "пошаговым способом ниже на главной.")
 
-        build_job.stage("Checking the built project.")
+        build_job.stage("Проверка собранного проекта.")
         donor_ids = [o["id"] for o in ProjectSession(made).objects()
                      if o["name"].startswith(DONOR_MARKER)]
         if len(donor_ids) != donor_count:
             raise ProjectError(
-                "The slicer engine changed the old project's objects "
-                f"while building ({donor_count} went in, "
-                f"{len(donor_ids)} came out recognisable), so "
-                "AccessSlice cannot tell them apart from your model "
-                "and stopped rather than open a mixed project. Use "
-                "the guided way further down the Start page for this "
-                "model, and please report it.")
+                "Движок слайсера изменил объекты старого проекта "
+                f"при сборке (вошло {donor_count}, "
+                f"узнаваемыми вышло {len(donor_ids)}), поэтому "
+                "AccessSlice не может отличить их от вашей модели "
+                "и остановился, а не открыл смешанный проект. Для "
+                "этой модели воспользуйтесь пошаговым способом ниже "
+                "на главной и, пожалуйста, сообщите об этом.")
         remove_objects(made, donor_ids)
 
         # The merge leaves a centred model that nearly fills the plate
@@ -293,19 +293,19 @@ def create_project(exe, donor_path, model_paths, target_path):
         session = ProjectSession(made)
         if not session.objects():
             raise ProjectError(
-                "The created project ended up without any object - "
-                "the model file may not be importable. The engine "
-                "accepts STL, STEP and OBJ files.")
+                "В созданном проекте не осталось ни одного объекта — "
+                "файл модели, возможно, нельзя импортировать. Движок "
+                "принимает файлы STL, STEP и OBJ.")
         shutil.move(str(made), str(target_path))
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
-    notes = [f"Created {target_path.name} from "
+    notes = [f"Создан {target_path.name} из "
              + ", ".join(m.name for m in models)
-             + f" with the settings of {donor_path.name} as the "
-             "starting point."]
+             + f" с настройками {donor_path.name} как "
+             "отправной точкой."]
 
-    build_job.stage("Centring the model on the plate.")
+    build_job.stage("Модель ставится в центр стола.")
     # Centre the new model with the app's own arrange - the engine
     # arranged it AROUND the donor's now-removed objects.
     try:
@@ -316,8 +316,9 @@ def create_project(exe, donor_path, model_paths, target_path):
         if session.pending:
             session.save()
     except ProjectError:
-        notes.append("The model was left where the engine placed it - "
-                     "the Placement tab's Arrange button centres it.")
+        notes.append("Модель оставлена там, куда её поместил движок — "
+                     "кнопка «Расставить» на вкладке «Расположение» "
+                     "ставит её в центр.")
     return notes
 
 

@@ -112,7 +112,7 @@ class CreateProjectTests(unittest.TestCase):
         notes = newjob.create_project("fake.exe", self.donor,
                                       [self.model], target)
         self.assertTrue(target.is_file())
-        self.assertIn("Created created.3mf", notes[0])
+        self.assertIn("Создан created.3mf", notes[0])
         session = ProjectSession(target)
         self.assertEqual([o["name"] for o in session.objects()],
                          ["second-model.stl"])
@@ -165,7 +165,7 @@ class CreateProjectTests(unittest.TestCase):
         with self.assertRaises(ProjectError) as ctx:
             newjob.create_project("fake.exe", self.donor,
                                   [self.model], target)
-        self.assertIn("cannot tell them apart", str(ctx.exception))
+        self.assertIn("не может отличить их от вашей модели", str(ctx.exception))
         self.assertFalse(target.exists())
 
     def test_a_model_the_merge_left_on_no_plate_lands_on_plate_one(self):
@@ -199,7 +199,7 @@ class CreateProjectTests(unittest.TestCase):
         with self.assertRaises(ProjectError) as ctx:
             newjob.create_project("fake.exe", self.donor,
                                   [self.model], target)
-        self.assertIn(f"{newjob.MERGE_ATTEMPTS} times in a row",
+        self.assertIn(f"{newjob.MERGE_ATTEMPTS} раза подряд",
                       str(ctx.exception))
         self.assertFalse(target.exists())
 

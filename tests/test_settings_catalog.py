@@ -9,6 +9,7 @@ import shutil
 import unittest
 
 import support
+import prusa_catalog as pc
 import settings_catalog as sc
 from slicer_project import ProjectSession
 
@@ -74,9 +75,17 @@ class TypingTests(unittest.TestCase):
         self.assertEqual(control, "select")
         self.assertTrue(options)
 
-    def test_label_for_falls_back_to_the_raw_key(self):
-        self.assertEqual(sc.label_for("wall_loops"), "Wall count")
-        self.assertEqual(sc.label_for("mystery_key"), "mystery_key")
+    def test_uncurated_setting_labels_are_readable_in_russian(self):
+        self.assertEqual(sc.label_for("wall_loops"), "Количество стенок")
+        self.assertEqual(sc.label_for("max_travel_speed"),
+                         "Максимальная скорость перемещений")
+
+    def test_missing_russian_labels_use_the_source_key_without_guessing(self):
+        for catalog in (sc, pc):
+            with self.subTest(catalog=catalog.__name__):
+                for key in ("mystery_key", "mystery_wall_speed"):
+                    self.assertEqual(catalog.label_for(key), key)
+                self.assertEqual(catalog.label_for("layer_height"), "Высота слоя")
 
 
 class TabTopicTests(unittest.TestCase):

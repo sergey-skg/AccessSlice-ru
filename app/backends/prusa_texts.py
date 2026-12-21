@@ -27,77 +27,86 @@ EXE_EXAMPLE = "C:\\Program Files\\Prusa3D\\PrusaSlicer\\prusa-slicer.exe"
 
 
 def slice_and_send_html(name):
-    return (f"{name} opens with this project. Press <kbd>Ctrl+R</kbd> "
-            "to slice, then <kbd>Ctrl+G</kbd> to export the G-code to "
-            "a USB drive, or <kbd>Ctrl+Shift+G</kbd> to send it to the "
-            "Core One over PrusaLink if a physical printer is set up "
-            "there.")
+    return (f"{name} открывает этот проект. Нажмите <kbd>Ctrl+R</kbd> "
+            "(«Нарезать сейчас»), чтобы нарезать, затем "
+            "<kbd>Ctrl+G</kbd>, чтобы экспортировать G-код на "
+            "USB-накопитель, или <kbd>Ctrl+Shift+G</kbd>, чтобы "
+            "отправить его на Core One по PrusaLink, если там настроен "
+            "физический принтер.")
 
 
 def send_sliced_html(name):
-    return (f"{name} can only open a sliced file in its G-code viewer, "
-            "which cannot send. So this opens the project itself: "
-            "press <kbd>Ctrl+R</kbd> to slice, then <kbd>Ctrl+Shift+G"
-            "</kbd> to send it to the Core One over PrusaLink (that "
-            f"needs a physical printer set up in {name}: Printer "
-            "Settings, the icon beside the printer list) or "
-            "<kbd>Ctrl+G</kbd> to export the G-code to a drive.")
+    return (f"{name} может открыть нарезанный файл только в программе "
+            "просмотра G-кода, а она не умеет отправлять. Поэтому здесь "
+            "открывается сам проект. Нажмите <kbd>Ctrl+R</kbd> "
+            "(«Нарезать сейчас»), чтобы нарезать, затем "
+            "<kbd>Ctrl+Shift+G</kbd>, чтобы отправить его на Core One "
+            f"по PrusaLink. Для этого в {name} должен быть настроен "
+            "физический принтер: «Настройки принтера», значок рядом со списком принтеров. Или нажмите "
+            "<kbd>Ctrl+G</kbd>, чтобы экспортировать G-код на "
+            "накопитель.")
 
 
 def handoff_sliced_html(name):
-    return (f"{name}'s viewer shows the sliced file but cannot send "
-            "it. To print, go back to the slice report: send straight "
-            "to the Core One over PrusaLink, or copy the file to a USB "
-            "drive.")
+    return (f"Программа просмотра G-кода в {name} показывает нарезанный "
+            "файл, но не может его отправить. Чтобы печатать, вернитесь "
+            "к отчёту о нарезке: отправьте печать сразу на Core One по "
+            "PrusaLink или скопируйте файл на USB-накопитель.")
 
 
 def usb_copy_html(name):
-    return ("The Core One reads .bgcode files from a USB drive: plug "
-            "the drive into the printer, choose the file on its "
-            "screen, and start. The file is complete as it is.")
+    return ("Core One читает файлы .bgcode с USB-накопителя. Вставьте "
+            "накопитель в принтер, выберите файл на его экране и "
+            "запустите печать. Файл уже полный, его можно печатать "
+            "как есть.")
 
 
 def handoff_project_html(name):
-    return ("Press <kbd>Ctrl+R</kbd> to slice, then <kbd>Ctrl+G</kbd> "
-            "to export the G-code or <kbd>Ctrl+Shift+G</kbd> to send it "
-            "to the printer.")
+    return ("Нажмите <kbd>Ctrl+R</kbd> («Нарезать сейчас»), "
+            "чтобы нарезать, затем <kbd>Ctrl+G</kbd>, чтобы "
+            "экспортировать G-код, или <kbd>Ctrl+Shift+G</kbd>, чтобы "
+            "отправить его на принтер.")
 
 
 def second_window_html(name):
-    return (f"{name} was already open, so this may have opened the "
-            "project in that window or asked whether to replace the "
-            "current one. If two windows exist, close the older one "
-            "(<kbd>Alt+F4</kbd>) so an out-of-date version never gets "
-            "sliced by mistake.")
+    return (f"{name} уже был открыт, поэтому проект мог открыться в "
+            "том же окне, или программа могла спросить, заменить ли "
+            "текущий. Если окон два, закройте старое "
+            "(<kbd>Alt+F4</kbd>), чтобы устаревшая версия не была "
+            "нарезана по ошибке.")
 
 
 def limits_body_html(name):
     return f"""
-<p>AccessSlice works on the text inside a saved project file. A few
-things in a {name} project are not stored as text, so no text
-tool - AccessSlice included - can edit them. This page lists them
-honestly, each with its practical workaround.</p>
+<p>AccessSlice работает с текстом внутри сохранённого файла проекта.
+Некоторые вещи в проекте {name} хранятся не как текст, поэтому никакой
+текстовый инструмент, включая AccessSlice, не может их изменить. На
+этой странице они перечислены честно, и у каждого пункта есть
+практический обходной путь.</p>
 
-<h2>Painted-on supports, seams and colours</h2>
-<p>Painting tools store their strokes as per-triangle data on the
-mesh itself. There is no text to edit. Workarounds: the per-object
-settings page and the Support tab cover almost everything support
-painting is used for, and the seam position setting (Quality tab)
-chooses nearest, aligned, rear or random without painting.</p>
+<h2>Нарисованные поддержки, швы и цвета</h2>
+<p>Инструменты рисования хранят штрихи как данные по каждому
+треугольнику самой сетки. Текста для правки нет. Обходные пути:
+страница настроек объекта и вкладка «Поддержки» покрывают почти всё,
+для чего рисуют поддержки, а настройка положения шва (вкладка
+«Качество») выбирает ближайшее, выровненное, сзади или случайное без
+рисования.</p>
 
-<h2>Several copies of one object</h2>
-<p>{name} can print an object several times from one mesh
-(instances). AccessSlice reads and moves the first copy; the others
-keep their saved places. Turn extra copies into separate objects in
-{name} if each needs its own placement here.</p>
+<h2>Несколько копий одного объекта</h2>
+<p>{name} может печатать один объект несколько раз с одной сетки
+(экземпляры). AccessSlice читает и перемещает первую копию. Остальные
+остаются на сохранённых местах. Превратите дополнительные копии в
+отдельные объекты в {name}, если каждой нужно своё расположение
+здесь.</p>
 
-<h2>Variable layer height</h2>
-<p>A layer-height profile painted along the object's height is stored
-as numbers on the object, not as a setting. The plain layer height
-setting (Quality tab) still applies everywhere else.</p>
+<h2>Переменная высота слоя</h2>
+<p>Профиль высоты слоя, нарисованный вдоль высоты объекта, хранится
+числами на объекте, а не как настройка. Обычная настройка высоты
+слоя (вкладка «Качество») по-прежнему действует во всех остальных
+местах.</p>
 
-<h2>Shapes themselves</h2>
-<p>AccessSlice moves, rotates, scales and arranges objects, but it
-does not sculpt or repair meshes. Model fixing belongs in the design
-tool that made the model.</p>
+<h2>Сами формы</h2>
+<p>AccessSlice перемещает, поворачивает, меняет масштаб и расставляет
+объекты, но не лепит и не чинит сетки. Чинить модель
+нужно в той программе, в которой она была создана.</p>
 """

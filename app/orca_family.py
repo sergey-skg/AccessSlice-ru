@@ -165,7 +165,8 @@ class FamilyProfiles:
                 last = e
         raise profiles.ProfileError(
             str(last) if last else
-            f"No preset library was found for {self.flavour.display_name}.")
+            f"Библиотека пресетов для {self.flavour.display_name} "
+            "не найдена.")
 
     def scope_of(self, slicer_exe, key):
         vendors = self.vendors(slicer_exe)
@@ -202,11 +203,12 @@ class FamilyCompat:
         found = self.series(version_or_app)
         if not found or found in self.VERIFIED_SERIES:
             return None
-        return (f"{what} comes from {self.flavour.display_name} version "
-                f"{found}, which AccessSlice has not been verified "
-                f"against yet (verified: {self.VERIFIED_TEXT}). "
-                "Everything is still checked structurally on every "
-                "save, but if a value looks wrong, stop and report it.")
+        return (f"{what} получен из {self.flavour.display_name} версии "
+                f"{found}. AccessSlice с ней ещё не проверялся "
+                f"(проверено: {self.VERIFIED_TEXT}). "
+                "При каждом сохранении всё по-прежнему проверяется "
+                "по структуре, но если значение выглядит неверно, "
+                "остановитесь и сообщите об этом.")
 
 
 # --------------------------------------------------------- newjob
@@ -295,10 +297,11 @@ class FamilyNewJob:
             filament = pick("filament", ("PLA Basic", "Generic PLA", "PLA"))
         if not process or not filament:
             raise ProjectError(
-                f"{self.flavour.display_name} names no default print or "
-                f"filament profile for {printer_name}, so a project cannot "
-                "be built from presets. Save one project from "
-                f"{self.flavour.display_name} for this printer first.")
+                f"{self.flavour.display_name} не называет профиль печати "
+                f"или филамента по умолчанию для {printer_name}, поэтому "
+                "проект из пресетов собрать нельзя. Сначала сохраните "
+                f"один проект из {self.flavour.display_name} для этого "
+                "принтера.")
         return machine, process, filament
 
     def _create_from_presets(self, exe, printer_name, model_paths,
@@ -307,7 +310,7 @@ class FamilyNewJob:
         models = [Path(m) for m in model_paths]
         for m in models:
             if not m.is_file():
-                raise ProjectError(f"The model file {m} was not found.")
+                raise ProjectError(f"Файл модели {m} не найден.")
         try:
             machine, process_name, filament_name = self._default_profiles(
                 exe, printer_name)
@@ -337,42 +340,42 @@ class FamilyNewJob:
             # OrcaSlicer's and Creality Print's command lines refuse
             # every STEP file (see step_mesh); AccessSlice meshes it.
             if any(step_mesh.is_step(m) for m in models):
-                build_job.stage("Turning the STEP file into a mesh the "
-                                "slicer's engine can read.")
+                build_job.stage("Преобразование файла STEP в сетку, "
+                                "которую движок слайсера может прочитать.")
             engine_models = step_mesh.meshable_models(models, staging)
             out_name = "built.3mf"
             cmd = build_from_presets_command(
                 exe, files["machine"], files["process"], files["filament"],
                 engine_models, out_name)
             build_job.stage(
-                f"{self.flavour.display_name} is reading the model and "
-                "building the project.")
+                f"{self.flavour.display_name} читает модель и собирает "
+                "проект.")
             try:
                 proc = build_job.run(
                     cmd, cwd=str(staging), capture_output=True, text=True,
                     timeout=EXPORT_TIMEOUT_S, stdin=subprocess.DEVNULL)
             except subprocess.TimeoutExpired:
                 raise ProjectError(
-                    f"{self.flavour.display_name}'s engine was still "
-                    "building the project after "
-                    f"{EXPORT_TIMEOUT_S // 60} minutes and was stopped. "
-                    "A very detailed model can be too big to build; a "
-                    "model with fewer triangles builds faster.")
+                    f"Движок {self.flavour.display_name} всё ещё собирал "
+                    "проект спустя "
+                    f"{EXPORT_TIMEOUT_S // 60} минут, и его остановили. "
+                    "Очень подробная модель может быть слишком большой "
+                    "для сборки; модель с меньшим числом треугольников "
+                    "собирается быстрее.")
             except (OSError, subprocess.SubprocessError) as e:
                 raise ProjectError(
-                    f"{self.flavour.display_name}'s engine could not be "
-                    f"run to build the project ({e}). Check the slicer "
-                    "path in Settings.")
+                    f"Не удалось запустить движок "
+                    f"{self.flavour.display_name} для сборки проекта "
+                    f"({e}). Проверьте путь к слайсеру в «Настройках».")
             built = staging / out_name
             if proc.returncode != 0 or not built.is_file():
                 lines = [ln.strip() for ln in (proc.stdout or "").splitlines()
                          if ln.strip() and "found error" not in ln]
-                reason = lines[-1] if lines else f"exit code {proc.returncode}"
+                reason = lines[-1] if lines else f"код выхода {proc.returncode}"
                 raise ProjectError(
-                    f"{self.flavour.display_name}'s engine did not build "
-                    f"the project: {reason}")
-            build_job.stage("Setting the model down on the plate and "
-                            "checking the project.")
+                    f"Движок {self.flavour.display_name} не собрал "
+                    f"проект: {reason}")
+            build_job.stage("Модель ставится на стол, проект проверяется.")
             entries = engine.load_entries(built)
             entries[engine.MODEL_ENTRY] = set_objects_down(
                 entries[engine.MODEL_ENTRY].decode("utf-8"), entries
@@ -391,13 +394,13 @@ class FamilyNewJob:
         if problems:
             target.unlink(missing_ok=True)
             raise ProjectError(
-                "The built project failed its check and was not kept: "
+                "Собранный проект не прошёл проверку и не сохранён: "
                 + "; ".join(problems))
         names = ", ".join(m.name for m in models)
-        return [f"Created {target.name} from {names} on "
-                f"{self.flavour.display_name}'s own presets for "
+        return [f"Создан {target.name} из {names} на собственных пресетах "
+                f"{self.flavour.display_name} для "
                 f"{printer_name} ({process_name}, {filament_name}), "
-                "arranged on the plate."]
+                "расставлен на столе."]
 
 
 def set_objects_down(model_xml, entries):

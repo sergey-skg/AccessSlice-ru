@@ -153,13 +153,13 @@ class BenchySupportsCheckTests(ProjectCase):
         self.assertEqual(found[0]["check"], "supports")
         self.assertEqual(found[0]["objectid"], "2")
         text = found[0]["text"]
-        self.assertTrue(text.startswith("blind-Benchy.stl: supports are off"))
-        self.assertIn("about 43 square centimetres", text)
-        self.assertIn("less than 30 degrees from horizontal, your overhang "
-                      "angle threshold", text)
-        self.assertIn("fully horizontal", text)
-        self.assertIn("from the plate up to 75 mm above it", text)
-        self.assertIn("see the Support tab", text)
+        self.assertTrue(text.startswith("blind-Benchy.stl: поддержки выключены"))
+        self.assertIn("около 43 квадратных сантиметра", text)
+        self.assertIn("менее чем на 30 градусов от горизонтали — ваш порог "
+                      "угла свеса", text)
+        self.assertIn("полностью горизонтальна", text)
+        self.assertIn("от стола и до 75 мм над ним", text)
+        self.assertIn("см. вкладку «Поддержки»", text)
         self.assertNotIn("(plate", text)   # a single plate is not named
 
     def test_a_per_object_override_wins_over_the_project_value(self):
@@ -177,17 +177,16 @@ class BenchySupportsCheckTests(ProjectCase):
         s.stage_setting("enable_support", "0")
         s.stage_setting("support_threshold_angle", "60")
         text = texts(s)[0]
-        self.assertIn("less than 60 degrees from horizontal", text)
+        self.assertIn("менее чем на 60 градусов от горизонтали", text)
         # A wider threshold catches more of the hull than 30 did.
-        self.assertIn("about 67 square centimetres", text)
+        self.assertIn("около 67 квадратных сантиметров", text)
 
     def test_an_unreadable_threshold_falls_back_to_the_rule_of_thumb(self):
         s = ProjectSession(self.project)
         s.stage_setting("enable_support", "0")
         s.stage_setting("support_threshold_angle", "nonsense")
         text = texts(s)[0]
-        self.assertIn("less than 45 degrees from horizontal, the usual "
-                      "rule of thumb", text)
+        self.assertIn("менее чем на 45 градусов от горизонтали — обычное правило", text)
 
     def test_an_object_without_a_mesh_gets_no_claim(self):
         entries = engine.load_entries(self.project)
@@ -237,9 +236,9 @@ class CaneOverrideSpecimenTests(unittest.TestCase):
         s.stage_object_setting(CANE_ID, "enable_support", None)
         found = texts(s, "supports")
         self.assertEqual(len(found), 1)
-        self.assertTrue(found[0].startswith("cane.stl: supports are off"))
-        self.assertIn("about 95 square millimetres", found[0])
-        self.assertIn("between 17 and 120 mm above the plate", found[0])
+        self.assertTrue(found[0].startswith("cane.stl: поддержки выключены"))
+        self.assertIn("около 95 квадратных миллиметров", found[0])
+        self.assertIn("между 17 и 120 мм над столом", found[0])
 
 
 class CrealityDodecagonTests(unittest.TestCase):
@@ -334,25 +333,25 @@ class SendPageTests(unittest.TestCase):
         # Supports on as saved: the section is there and says so.
         status, body = self.request("GET", "/project/send")
         self.assertEqual(status, 200)
-        self.assertIn("Warnings before slicing", body)
-        self.assertIn("Nothing to warn about", body)
-        self.assertLess(body.index("Warnings before slicing"),
+        self.assertIn("Предупреждения перед нарезкой", body)
+        self.assertIn("Предупреждать не о чем", body)
+        self.assertLess(body.index("Предупреждения перед нарезкой"),
                         body.index("btn-slice-now"))
         # A staged change: no slicing, no pre-flight list either.
         session = server.state["session"]
         session.stage_setting("enable_support", "0")
         status, body = self.request("GET", "/project/send")
-        self.assertIn("Save before slicing", body)
-        self.assertNotIn("Warnings before slicing", body)
+        self.assertIn("Сохраните перед нарезкой", body)
+        self.assertNotIn("Предупреждения перед нарезкой", body)
         # Saved with supports off: the Benchy is named, numbers and all,
         # above the Slice now button.
         session.save()
         status, body = self.request("GET", "/project/send")
         self.assertEqual(status, 200)
-        self.assertIn("blind-Benchy.stl: supports are off", body)
-        self.assertIn("about 43 square centimetres", body)
-        self.assertIn("see the Support tab", body)
-        self.assertLess(body.index("blind-Benchy.stl: supports are off"),
+        self.assertIn("blind-Benchy.stl: поддержки выключены", body)
+        self.assertIn("около 43 квадратных сантиметра", body)
+        self.assertIn("см. вкладку «Поддержки»", body)
+        self.assertLess(body.index("blind-Benchy.stl: поддержки выключены"),
                         body.index("btn-slice-now"))
         self.assertNotIn("Nothing to warn about", body)
 
@@ -363,7 +362,7 @@ class SendPageTests(unittest.TestCase):
         status, _ = self.request("POST", "/open", {"path": str(floating)})
         self.assertEqual(status, 303)
         status, body = self.request("GET", "/project/send")
-        self.assertIn("floats 12 mm above the plate", body)
+        self.assertIn("парит на 12 мм над столом", body)
         conn = http.client.HTTPConnection("127.0.0.1", H.port, timeout=60)
         try:
             form = urllib.parse.urlencode({"orient": "2"})
@@ -375,10 +374,9 @@ class SendPageTests(unittest.TestCase):
         finally:
             conn.close()
         msg = urllib.parse.unquote(location.split("msg=", 1)[1])
-        self.assertIn("already lies well but was off the plate - it will "
-                      "be set down onto the plate", msg)
+        self.assertIn("уже правильно ориентирован, но находится не на столе", msg)
         status, body = self.request("GET", "/project/placement")
-        self.assertIn("Setting it down onto the plate is staged", body)
+        self.assertIn("Опускание объекта на стол — подготовлено, не сохранено", body)
 
 
 # --------------------------------------- check 2: the head-crash class
@@ -430,12 +428,12 @@ class ClearanceCheckTests(ProjectCase):
         found = preflight.warnings(s)
         self.assertEqual([w["check"] for w in found], ["rod", "radius"])
         rod, radius = found[0]["text"], found[1]["text"]
-        self.assertIn("both taller than the 47 mm clearance under the "
-                      "printhead's gantry rod (77 and 77 mm)", rod)
-        self.assertIn("whichever is finished first", rod)
-        self.assertIn("touch or overlap", radius)
-        self.assertIn("at least 96 mm between objects", radius)
-        self.assertIn("Placement tab", radius)
+        self.assertIn("оба выше просвета 47 мм под портальной штангой "
+                      "печатающей головки (77 и 77 мм)", rod)
+        self.assertIn("ударит тот, который закончится первым", rod)
+        self.assertIn("ударит уже готовый", radius)
+        self.assertIn("не менее 96 мм между объектами", radius)
+        self.assertIn("вкладка «Расположение»", radius)
 
     def test_apart_sideways_clears_the_radius_but_not_the_rod_band(self):
         s = ProjectSession(self.project)
@@ -449,7 +447,7 @@ class ClearanceCheckTests(ProjectCase):
         s.stage_move("102", 165, 300)      # 140 mm further back
         found = preflight.warnings(s)
         self.assertEqual([w["check"] for w in found], ["radius"])
-        self.assertIn("are only 63 mm apart", found[0]["text"])
+        self.assertIn("находятся всего в 63 мм друг от друга", found[0]["text"])
 
     def test_a_short_neighbour_gets_the_print_last_wording(self):
         s = ProjectSession(self.project)
@@ -459,11 +457,9 @@ class ClearanceCheckTests(ProjectCase):
         found = preflight.warnings(s)
         self.assertEqual([w["check"] for w in found], ["rod"])
         text = found[0]["text"]
-        self.assertTrue(text.startswith("blind-Benchy.stl is 77 mm tall"))
-        self.assertIn("while printing second-model.stl, which lies within "
-                      "50 mm of it front to back - unless blind-Benchy.stl "
-                      "is printed last", text)
-        self.assertIn("print order", text)
+        self.assertTrue(text.startswith("blind-Benchy.stl имеет высоту 77 мм"))
+        self.assertIn("печатайте blind-Benchy.stl последним", text)
+        self.assertIn("порядок печати", text)
 
     def test_the_lid_rule_names_each_object_over_the_limit(self):
         s = ProjectSession(self.project)
@@ -473,8 +469,8 @@ class ClearanceCheckTests(ProjectCase):
         found = preflight.warnings(s)
         self.assertEqual([w["check"] for w in found],
                          ["lid", "lid", "radius"])
-        self.assertIn("77 mm tall, but by-object printing on this printer "
-                      "allows at most 60 mm", found[0]["text"])
+        self.assertIn("высота 77 мм, но печать по объектам на этом принтере "
+                      "допускает не более 60 мм", found[0]["text"])
 
     def test_objects_on_different_plates_are_never_paired(self):
         support.add_empty_plate(self.project, "2")
@@ -524,8 +520,8 @@ class CrealityClearanceTests(unittest.TestCase):
         self.session.stage_setting("extruder_clearance_height_to_lid", "100")
         found = preflight.warnings(self.session)
         self.assertEqual([w["check"] for w in found], ["lid"])
-        self.assertIn("Dodecagon plant cover.stl: 113 mm tall, but by-object "
-                      "printing on this printer allows at most 100 mm",
+        self.assertIn("Dodecagon plant cover.stl: высота 113 мм, но печать "
+                      "по объектам на этом принтере допускает не более 100 мм",
                       found[0]["text"])
 
 
@@ -561,16 +557,16 @@ class PlacementCheckTests(ProjectCase):
         s = ProjectSession(self.project)
         found = preflight.placement_warnings(s)
         self.assertEqual([w["check"] for w in found], ["floating"])
-        self.assertIn("blind-Benchy.stl floats 12 mm above the plate",
+        self.assertIn("blind-Benchy.stl парит на 12 мм над столом",
                       found[0]["text"])
-        self.assertIn("Auto-orient it on the Placement tab", found[0]["text"])
+        self.assertIn("Сделайте автоориентацию на вкладке «Расположение»", found[0]["text"])
 
     def test_a_sunk_object_is_named_too(self):
         lift_object_in_file(self.project, "2", -3)
         s = ProjectSession(self.project)
         found = preflight.placement_warnings(s)
         self.assertEqual([w["check"] for w in found], ["sunk"])
-        self.assertIn("sinks 3 mm into the plate", found[0]["text"])
+        self.assertIn("уходит на 3 мм в стол", found[0]["text"])
 
     def test_auto_orient_sets_a_floating_object_down(self):
         lift_object_in_file(self.project, "2", 12)
@@ -585,8 +581,8 @@ class PlacementCheckTests(ProjectCase):
         # The rotation part is untouched: a drop is not a turn.
         self.assertEqual(eff[:9], s._object_nums("2")[:9])
         change = [c for c in s.pending if c["kind"] == "orient"][0]
-        self.assertEqual(change["old"], "12.0 mm above the plate")
-        self.assertEqual(change["new"], "resting on the plate")
+        self.assertEqual(change["old"], "на 12.0 мм над столом")
+        self.assertEqual(change["new"], "стоит на столе")
 
     def test_auto_orient_on_a_well_placed_object_still_stages_nothing(self):
         s = ProjectSession(self.project)
@@ -599,7 +595,7 @@ class PlacementCheckTests(ProjectCase):
         s.stage_setting("printable_height", "60")
         found = preflight.placement_warnings(s)
         self.assertEqual([w["check"] for w in found], ["too_tall"])
-        self.assertIn("reaches 77 mm, but this printer prints up to 60 mm",
+        self.assertIn("достигает 77 мм, а этот принтер печатает до 60 мм",
                       found[0]["text"])
 
     def test_tiny_contact_on_the_real_cane(self):
@@ -609,17 +605,17 @@ class PlacementCheckTests(ProjectCase):
         found = preflight.placement_warnings(s)
         self.assertEqual([w["check"] for w in found], ["contact"])
         text = found[0]["text"]
-        self.assertIn("cane.stl stands on only about 20 square "
-                      "millimetres of plate (its outline covers about 1.3 "
-                      "square centimetres) and is 124 mm tall", text)
-        self.assertIn("The brim is set to automatic", text)
-        self.assertIn("auto-orient the object on the Placement tab", text)
+        self.assertIn("cane.stl опирается на площадь около 20 квадратных "
+                      "миллиметров стола (контур занимает около 1,3 "
+                      "квадратного сантиметра) и имеет высоту 124 мм", text)
+        self.assertIn("Кайма задана как автоматическая", text)
+        self.assertIn("сделайте автоориентацию на вкладке «Расположение»", text)
         # The fix follows the brim setting...
         s.stage_setting("brim_type", "no_brim")
-        self.assertIn("Add a brim (Adhesion tab).",
+        self.assertIn("Добавьте кайму (вкладка «Адгезия»).",
                       preflight.placement_warnings(s)[0]["text"])
         s.stage_setting("brim_type", "outer_only")
-        self.assertIn("A brim is already on - a raft",
+        self.assertIn("Кайма уже включена — подложка",
                       preflight.placement_warnings(s)[0]["text"])
         # ...and a raft IS the contact, so the warning goes away.
         s.stage_setting("raft_layers", "2")
@@ -643,10 +639,9 @@ class SpiralCheckTests(ProjectCase):
         s.stage_setting("spiral_mode", "1")
         found = preflight.spiral_warnings(s)
         self.assertEqual(len(found), 1)
-        self.assertIn("Spiral vase mode is on, but the plate holds 2 objects "
-                      "(blind-Benchy.stl and second-model.stl) printed by "
-                      "layer", found[0]["text"])
-        self.assertIn("print by object", found[0]["text"])
+        self.assertIn("Режим спиральной вазы включён, но стол содержит 2 объекта "
+                      "(blind-Benchy.stl и second-model.stl), которые печатаются по слоям", found[0]["text"])
+        self.assertIn("печатайте по объектам", found[0]["text"])
 
     def test_by_object_hands_over_to_the_clearance_rules(self):
         s = ProjectSession(self.project)
@@ -703,10 +698,10 @@ class LeverRuleTests(ProjectCase):
             preflight.LEVER_RATIO = original
         self.assertEqual([w["check"] for w in found], ["lever"])
         text = found[0]["text"]
-        self.assertIn("blind-Benchy.stl is 77 mm tall on a foot of about "
-                      "4.9 square centimetres - about 3 times taller than "
-                      "its foot is wide", text)
-        self.assertIn("Printing it slower helps too", text)
+        self.assertIn("blind-Benchy.stl имеет высоту 77 мм на опоре около "
+                      "4,9 квадратного сантиметра — примерно в 3 раза "
+                      "выше, чем ширина опоры", text)
+        self.assertIn("Более медленная печать тоже помогает", text)
 
     def test_a_tiny_foot_keeps_the_tiny_wording_not_the_lever(self):
         project = self.sandbox / "cane.3mf"

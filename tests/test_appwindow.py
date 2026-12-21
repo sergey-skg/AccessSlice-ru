@@ -79,8 +79,8 @@ class TestAppWindow(unittest.TestCase):
         self.assertFalse(_port_answers(port),
                          "the server must stop when the window closes")
         log = diagnostics.read_recent()
-        self.assertIn("started as a window", log)
-        self.assertIn("server stopped", log)
+        self.assertIn("запущен в отдельном окне", log)
+        self.assertIn("сервер остановлен", log)
 
     def test_a_busy_preferred_port_is_skipped(self):
         busy = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -113,7 +113,7 @@ class TestAppWindow(unittest.TestCase):
             busy.close()
         self.assertEqual(rc, 1)
         self.assertEqual(len(boxes), 1)
-        self.assertIn("free port", boxes[0])
+        self.assertIn("свободный порт", boxes[0])
 
     def test_window_failure_falls_back_with_the_reason(self):
         port = _free_port()
@@ -151,9 +151,9 @@ class TestAppWindow(unittest.TestCase):
             appwindow.message_box = old_box
         self.assertEqual(opened, ["http://127.0.0.1:1/"])
         self.assertEqual(len(boxes), 1)
-        self.assertIn("Press OK when you are finished", boxes[0])
+        self.assertIn("Нажмите OK, когда закончите работу с AccessSlice", boxes[0])
         self.assertIn("no window", boxes[0])
-        self.assertIn("App window unavailable", diagnostics.read_recent())
+        self.assertIn("Окно приложения недоступно", diagnostics.read_recent())
 
     def test_serve_only_runs_headless_until_ended(self):
         port = _free_port()
@@ -186,7 +186,7 @@ class TestAppWindow(unittest.TestCase):
         import webui
         from version import VERSION
         html = webui.render_diagnostics("", "C:\\somewhere\\diagnostics.log")
-        self.assertIn(f"AccessSlice version {VERSION}", html)
+        self.assertIn(f"Версия AccessSlice: {VERSION}", html)
 
     # helpers ------------------------------------------------------
     def _no_fallback(self, url, reason):

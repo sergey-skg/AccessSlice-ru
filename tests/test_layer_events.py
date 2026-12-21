@@ -107,8 +107,8 @@ class GeometryTests(unittest.TestCase):
         words = layer_events.covered_words(
             layer_events.section(verts, tris, 5.9),
             layer_events.section(verts, tris, 6.1))
-        self.assertIn("gets covered by the next layer", words)
-        self.assertIn("36 square mm", words)
+        self.assertIn("закрывается следующим слоем", words)
+        self.assertIn("36 квадратных миллиметров", words)
         self.assertEqual(layer_events.covered_words(
             layer_events.section(verts, tris, 7.9),
             layer_events.section(verts, tris, 8.1)), "")
@@ -141,26 +141,24 @@ class SessionTests(Case):
     def test_a_pause_lands_after_the_nearest_layer(self):
         s = ProjectSession(self.project)
         lines = s.stage_layer_event("1", "pause", "10.04")
-        self.assertIn("pauses after layer 50 of 384, which ends at "
-                      "10.00 mm", lines[0])
-        self.assertIn("layer 51, from 10.00 to 10.20 mm", lines[0])
-        self.assertIn("blind-Benchy.stl is printed up to 10.00 of its "
-                      "76.85 mm", lines[1])
+        self.assertIn("Принтер остановится после слоя 50 из 384", lines[0])
+        self.assertIn("начнётся слой 51: от 10.00 до 10.20 мм", lines[0])
+        self.assertIn("Объект blind-Benchy.stl будет напечатан до высоты "
+                      "10.00 мм из 76.85 мм", lines[1])
         change = s.pending[0]
         self.assertEqual(change["kind"], "layer_event")
         self.assertAlmostEqual(change["top_z"], 10.2)
         self.assertEqual(change["event"]["gcode"], "M400 U1")
         self.assertEqual(change["event"]["extruder"], 2)
         self.assertEqual(change["label"],
-                         "Plate 1: pause after layer 50 of 384 (10.00 mm)")
+                         "Стол 1: пауза после слоя 50 из 384 (10.00 мм)")
 
     def test_a_filament_change_names_both_filaments(self):
         s = ProjectSession(self.project)
         lines = s.stage_layer_event("1", "change", "20", 4)
-        self.assertIn("Layers 1 to 100 (up to 20.00 mm) print with "
-                      "filament 2", lines[0])
-        self.assertIn("from layer 101 (20.00 mm) up, the plate prints "
-                      "with filament 4", lines[0])
+        self.assertIn("Слои с 1 по 100 (до высоты 20.00 мм) "
+                      "печатаются филаментом filament 2", lines[0])
+        self.assertIn("Начиная со слоя 101 (с высоты 20.00 мм)", lines[0])
         self.assertEqual(s.pending[0]["event"]["type"],
                          layer_events.TOOL_CHANGE)
 
@@ -168,7 +166,7 @@ class SessionTests(Case):
         s = ProjectSession(self.project)
         with self.assertRaises(ProjectError) as cm:
             s.stage_layer_event("1", "change", "20", 2)
-        self.assertIn("already prints with filament 2", str(cm.exception))
+        self.assertIn("уже печатает с филаментом filament 2", str(cm.exception))
 
     def test_a_change_on_a_two_filament_plate_is_refused(self):
         s = ProjectSession(self.project)
@@ -177,7 +175,7 @@ class SessionTests(Case):
         s.stage_extruder(s.objects()[1]["id"], "1")
         with self.assertRaises(ProjectError) as cm:
             s.stage_layer_event("1", "change", "20", 4)
-        self.assertIn("more than one filament", str(cm.exception))
+        self.assertIn("несколькими филаментами", str(cm.exception))
         # A pause still works there.
         s.stage_layer_event("1", "pause", "20")
 
@@ -194,7 +192,7 @@ class SessionTests(Case):
         s.settings["machine_pause_gcode"] = ""
         with self.assertRaises(ProjectError) as cm:
             s.stage_layer_event("1", "pause", "10")
-        self.assertIn("no pause G-code", str(cm.exception))
+        self.assertIn("не задан G-код паузы", str(cm.exception))
 
     def test_a_second_event_on_the_same_layer_replaces_the_first(self):
         s = ProjectSession(self.project)
@@ -229,11 +227,11 @@ class SessionTests(Case):
         s.stage_layer_event("1", "pause", "10")
         s.save()
         title = s.stage_layer_event_removal("1", "10.2")
-        self.assertEqual(title, "pause after layer 50 of 384 (10.00 mm)")
+        self.assertEqual(title, "пауза после слоя 50 из 384 (10.00 мм)")
         self.assertEqual(s.layer_events("1"), [])
         self.assertEqual(s.pending[0]["label"],
-                         "Plate 1: remove pause after layer 50 of 384 "
-                         "(10.00 mm)")
+                         "Стол 1: удалить пауза после слоя 50 из 384 "
+                         "(10.00 мм)")
         s.save()
         self.assertEqual(layer_events.parse(self.entry()), {})
 
@@ -267,7 +265,7 @@ class SessionTests(Case):
     def test_the_benchy_cabin_roof_is_described(self):
         s = ProjectSession(self.project)
         lines = s.stage_layer_event("1", "pause", "10")
-        self.assertIn("gets covered by the next layer", lines[1])
+        self.assertIn("закрывается следующим слоем", lines[1])
 
     def test_a_one_plate_copy_keeps_its_plates_pauses(self):
         s = ProjectSession(self.project)
@@ -296,14 +294,14 @@ class TabTests(Case):
         s = ProjectSession(self.project)
         s.stage_layer_event("1", "pause", "10")
         html = webui.render_layers_tab(s)
-        self.assertIn("Pause after layer 50 of 384 (10.00 mm)", html)
-        self.assertIn("not saved yet", html)
+        self.assertIn("Пауза после слоя 50 из 384 (10.00 мм)", html)
+        self.assertIn("ещё не сохранено", html)
         self.assertIn('name="remove" value="10.2"', html)
-        self.assertIn('<label for="f-height-1">After this height (mm)',
+        self.assertIn('<label for="f-height-1">После этой высоты (мм)',
                       html)
         self.assertIn('name="what" value="change"', html)
-        self.assertIn("Filament 4 - ", html)
-        self.assertIn("Find the heights where an opening gets covered",
+        self.assertIn("филамент 4 — ", html)
+        self.assertIn("Найти высоты, на которых отверстие закрывается",
                       html)
 
     def test_a_checked_height_is_described_without_staging(self):
@@ -311,18 +309,18 @@ class TabTests(Case):
         check = {"plate": "1", "what": "pause", "height": "10",
                  "filament": "", "lines": ["The printer pauses here."]}
         html = webui.render_layers_tab(s, check=check)
-        self.assertIn("What happens after 10 mm", html)
+        self.assertIn("Что будет после 10 мм", html)
         self.assertIn("The printer pauses here.", html)
 
     def test_the_openings_list_offers_a_pause_each(self):
         s = ProjectSession(self.project)
         html = webui.render_layers_tab(
             s, openings={"plate": "1", "found": [(6.0, "Box", 36.0)]})
-        self.assertIn("After 6.00 mm in Box", html)
-        self.assertIn("Pause after 6.00 mm", html)
+        self.assertIn("После 6.00 мм в Box", html)
+        self.assertIn("Пауза после 6.00 мм", html)
 
     def test_the_tab_is_in_the_tab_list(self):
-        self.assertIn(("layers", "Pauses and filament changes"),
+        self.assertIn(("layers", "Паузы и смена филамента"),
                       webui.EDITOR_TABS)
         self.assertIn("layers", webui.TOUR_TABS)
 

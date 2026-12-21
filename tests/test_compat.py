@@ -37,11 +37,11 @@ class UnverifiedNoteTests(unittest.TestCase):
 
     def test_unverified_versions_get_a_caution_not_a_refusal(self):
         note = compat.unverified_note("BambuStudio-03.00.00.01",
-                                      "This project")
-        self.assertIn("This project", note)
+                                      "Этот проект")
+        self.assertIn("Этот проект", note)
         self.assertIn("03.00", note)
-        self.assertIn("not been verified", note)
-        self.assertIn("checked structurally", note,
+        self.assertIn("ещё не сверялся", note)
+        self.assertIn("структура всё равно проверяется", note,
                       "the caution must say the safety net still holds")
 
     def test_unparseable_versions_stay_quiet(self):

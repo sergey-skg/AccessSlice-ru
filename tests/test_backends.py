@@ -25,7 +25,7 @@ class TestRegistry(unittest.TestCase):
     def test_unknown_id_refused_in_plain_words(self):
         with self.assertRaises(backends.BackendError) as ctx:
             backends.get_backend("cura")
-        self.assertIn("no support", str(ctx.exception))
+        self.assertIn("не поддерживает", str(ctx.exception))
         self.assertIn("Bambu Studio", str(ctx.exception))
 
     def test_registry_matches_the_picker(self):

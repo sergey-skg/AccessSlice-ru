@@ -102,8 +102,8 @@ class SliceJob(engine_driver.SliceJob):
                 report = parse_output(out)
             except Exception as e:
                 report = _failure_report(rc, (
-                    "The engine produced a file whose print "
-                    f"information could not be read ({e})."))
+                    "Движок создал файл, но не удалось прочитать "
+                    f"сведения о печати ({e})."))
             report["out_dir"] = str(self.out_dir)
             self._finish("done" if report["ok"] else "failed", report)
             return
@@ -145,7 +145,7 @@ def bgcode_metadata(data):
     skipped by size; heatshrink-compressed metadata (never seen from
     PrusaSlicer) is skipped honestly."""
     if data[:4] != b"GCDE":
-        raise ValueError("not a binary G-code file")
+        raise ValueError("файл не является двоичным файлом G-кода")
     _version, checksum_type = struct.unpack("<IH", data[4:10])
     crc_len = 4 if checksum_type == 1 else 0
     pos = 10
@@ -223,7 +223,7 @@ def report_from_metadata(meta):
         for o in info.get("objects", []):
             name = str(o.get("name") or "").replace("\\", "/")
             objects.append({"name": name.rsplit("/", 1)[-1]
-                            or "(unnamed object)", "triangles": None})
+                            or "(объект без названия)", "triangles": None})
     except ValueError:
         pass
     warnings = []
@@ -272,6 +272,6 @@ def extract_error(log_path, rc):
         meaningful.append(line)
     if meaningful:
         return meaningful[-1]
-    return ("The engine stopped without an error message "
+    return ("Движок завершил работу без сообщения об ошибке "
             + (f"(exit code {rc}). " if rc is not None else ". ")
-            + "Its captured output is kept with the run.")
+            + "Полный вывод движка сохранён в журнале этого запуска.")

@@ -49,7 +49,7 @@ def log_exception(context, exc):
     indented = "".join("    " + line + "\n"
                        for line in detail.rstrip().splitlines())
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    _append(f"{stamp}  UNEXPECTED ERROR - {context}\n{indented}")
+    _append(f"{stamp}  НЕОЖИДАННАЯ ОШИБКА — {context}\n{indented}")
 
 
 def read_recent(max_lines=200):
@@ -87,5 +87,5 @@ def _rotate(path):
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     keep = lines[len(lines) // 2:]
     path.write_text(
-        "(older diagnostics entries were dropped to keep this file "
-        "small)\n" + "".join(keep), encoding="utf-8")
+        "(старые записи диагностики удалены, чтобы файл "
+        "оставался небольшим)\n" + "".join(keep), encoding="utf-8")

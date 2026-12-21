@@ -85,7 +85,7 @@ class Case(unittest.TestCase):
         state = online.load_state()
         state["latest"] = {"version": version,
                            "url": online.DEFAULT_DOWNLOAD_URL,
-                           "notes": "Tilt and plate types.",
+                           "notes": "Наклон и типы печатных столов.",
                            "sha256": sha}
         online.save_state(state)
 
@@ -100,7 +100,7 @@ class OfferTests(Case):
     def test_offered_with_a_newer_version_and_its_fingerprint(self):
         self.announce()
         self.assertEqual(updater.offer(config_store.load()),
-                         (NEWER, SHA, "Tilt and plate types."))
+                         (NEWER, SHA, "Наклон и типы печатных столов."))
 
     def test_not_offered_without_a_fingerprint(self):
         self.announce(sha="")
@@ -149,30 +149,30 @@ class DownloadTests(Case):
     def test_a_different_file_is_deleted_and_never_kept(self):
         job = self.download(FakeOpener(data=b"MZ something else"))
         self.assertEqual(job.status, "failed")
-        self.assertIn("fingerprint does not match", job.error)
+        self.assertIn("контрольная сумма не совпадает", job.error)
         self.assertEqual(list(updater.updates_dir().iterdir()), [])
 
     def test_a_redirect_to_plain_http_is_refused(self):
         job = self.download(FakeOpener(final_url="http://example.org/x"))
         self.assertEqual(job.status, "failed")
-        self.assertIn("secure address", job.error)
+        self.assertIn("небезопасный адрес", job.error)
 
     def test_a_cut_off_download_fails(self):
         job = self.download(FakeOpener(length=len(INSTALLER) + 10))
         self.assertEqual(job.status, "failed")
-        self.assertIn("stopped before the end", job.error)
+        self.assertIn("загрузка не завершилась", job.error)
 
     def test_an_oversized_file_is_refused_before_reading(self):
         job = self.download(FakeOpener(length=updater.MAX_BYTES + 1))
         self.assertEqual(job.status, "failed")
-        self.assertIn("far larger", job.error)
+        self.assertIn("значительно превышает", job.error)
 
     def test_offline_means_no_download(self):
         # support sets ACCESSSLICE_OFFLINE; the real urlopen is refused.
         job = updater.Download(NEWER, SHA)
         job.start().wait(10)
         self.assertEqual(job.status, "failed")
-        self.assertIn("offline", job.error)
+        self.assertIn("без подключения к интернету", job.error)
 
     def test_an_installer_already_downloaded_is_ready_at_once(self):
         self.download()
@@ -184,7 +184,7 @@ class DownloadTests(Case):
     def test_progress_in_words(self):
         snap = {"done": 34 * 1048576, "total": 81 * 1048576}
         self.assertEqual(updater.progress_words(snap),
-                         "34 of 81 MB downloaded.")
+                         "Загружено 34 из 81 МБ.")
 
     def test_old_installers_are_cleaned_up(self):
         folder = updater.updates_dir()
@@ -238,9 +238,9 @@ class PageTests(Case):
     def test_home_offers_download_and_install(self):
         found = (NEWER, online.DEFAULT_DOWNLOAD_URL, "")
         html = webui.update_notice(found, (NEWER, SHA, ""), None)
-        self.assertIn("Download and install AccessSlice 9.1.0", html)
+        self.assertIn("Скачать и установить AccessSlice 9.1.0", html)
         self.assertIn('action="/update/download"', html)
-        self.assertIn("opens your browser", html)
+        self.assertIn("откроется браузер", html)
 
     def test_without_in_app_only_the_browser(self):
         found = (NEWER, online.DEFAULT_DOWNLOAD_URL, "")
@@ -251,14 +251,14 @@ class PageTests(Case):
     def test_the_question_after_the_download(self):
         job = self.download()
         html = webui.render_update((NEWER, SHA, ""), job.snapshot())
-        self.assertIn("is downloaded -\ninstall it now?", html)
+        self.assertIn("скачан —\nустановить сейчас?", html)
         self.assertIn('action="/update/install"', html)
-        self.assertIn("Yes, install now", html)
-        self.assertIn("Not now", html)
-        self.assertNotIn("not saved yet", html)
+        self.assertIn("Да, установить сейчас", html)
+        self.assertIn("Не сейчас", html)
+        self.assertNotIn("ещё не сохранено", html)
         html = webui.render_update((NEWER, SHA, ""), job.snapshot(),
                                    unsaved=True)
-        self.assertIn("changes that are not saved yet", html)
+        self.assertIn("У открытого проекта есть изменения", html)
 
     def test_progress_and_failure_pages(self):
         snap = {"status": "downloading", "version": NEWER, "done": 0,
@@ -267,8 +267,8 @@ class PageTests(Case):
         self.assertIn('id="update-line" aria-live="polite"', html)
         snap.update(status="failed", error="the download stopped")
         html = webui.render_update((NEWER, SHA, ""), snap)
-        self.assertIn("The download stopped.", html)
-        self.assertIn("Try the download again", html)
+        self.assertIn("Загрузка остановлена.", html)
+        self.assertIn("Повторить скачивание", html)
 
 
 class OverHttpTests(Case):
@@ -319,7 +319,7 @@ class OverHttpTests(Case):
     def test_download_ask_install(self):
         self.announce()
         _s, _h, home = self.request("GET", "/")
-        self.assertIn("Download and install AccessSlice 9.1.0", home)
+        self.assertIn("Скачать и установить AccessSlice 9.1.0", home)
         status, headers, _b = self.request("POST", "/update/download", {})
         self.assertEqual(status, 303)
         self.assertTrue(headers["Location"].startswith("/update"))
@@ -327,13 +327,13 @@ class OverHttpTests(Case):
         _s, _h, body = self.request("GET", "/api/update")
         self.assertIn('"next": "/update"', body)
         _s, _h, page = self.request("GET", "/update")
-        self.assertIn("install it now?", page)
+        self.assertIn("установить сейчас?", page)
         self.assertEqual(self.started, [])          # nothing yet
         _s, _h, home = self.request("GET", "/")
-        self.assertIn("Install AccessSlice 9.1.0", home)
+        self.assertIn("Установить AccessSlice 9.1.0", home)
         status, _h, page = self.request("POST", "/update/install", {})
         self.assertEqual(status, 200)
-        self.assertIn("Installing AccessSlice 9.1.0", page)
+        self.assertIn("Установка AccessSlice 9.1.0", page)
         self.assertEqual(len(self.started), 1)
         self.assertIn("/SILENT", self.started[0])
 
@@ -342,7 +342,7 @@ class OverHttpTests(Case):
         self.assertEqual(status, 303)
         self.assertEqual(self.opener.asked, [])
         _s, _h, page = self.request("GET", "/update")
-        self.assertIn("No update to install", page)
+        self.assertIn("Нет обновления для установки", page)
         self.request("POST", "/update/install", {})
         self.assertEqual(self.started, [])
 

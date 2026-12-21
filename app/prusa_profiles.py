@@ -100,9 +100,9 @@ def _bundle(slicer_exe):
     path = bundle_path(slicer_exe)
     if path is None:
         raise ProfileError(
-            "PrusaSlicer's preset library (the PrusaResearch vendor "
-            "bundle) was not found - run PrusaSlicer's configuration "
-            "wizard once, or check the slicer path in Settings.")
+            "Не найдена библиотека профилей PrusaSlicer (пакет производителя "
+            "PrusaResearch). Один раз запустите мастер настройки PrusaSlicer "
+            "или проверьте путь к слайсеру в разделе «Настройки».")
     try:
         stamp = (path.stat().st_mtime_ns, path.stat().st_size)
     except OSError:
@@ -205,11 +205,10 @@ def _resolve(sections, kind, name, seen, depth=0):
     """A section with its inherits chain merged in (parents first)."""
     if depth > 20 or name in seen:
         raise ProfileError(
-            f"The preset {name} inherits in a loop or too deeply.")
+            f"Профиль «{name}» содержит циклическую или слишком длинную цепочку наследования.")
     values = sections.get((kind, name))
     if values is None:
-        raise ProfileError(f"No {kind} preset named {name} exists in "
-                           "PrusaSlicer's library.")
+        raise ProfileError(f"В библиотеке PrusaSlicer нет профиля «{name}» категории «{kind}».")
     result = {}
     parents = values.get("inherits", "")
     for parent in [p.strip() for p in parents.split(";") if p.strip()]:
@@ -233,8 +232,8 @@ def resolve_preset(slicer_exe, scope, name, root=None):
         path = (root / kind / f"{name}.ini") if root else None
         if path is None or not path.is_file():
             raise ProfileError(
-                f"No {kind} preset named {name} was found in "
-                "PrusaSlicer's library or among your own presets.")
+                f"Профиль «{name}» категории «{kind}» не найден ни в библиотеке "
+                "PrusaSlicer, ни среди пользовательских профилей.")
         own = _parse_ini_sections(
             path.read_text(encoding="utf-8", errors="replace"))
         own = own.get((None, None), {})

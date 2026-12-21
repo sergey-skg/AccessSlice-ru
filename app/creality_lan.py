@@ -65,13 +65,13 @@ GCODES_DIRS = ("/mnt/UDISK/printer_data/gcodes", GCODES_DIR)
 # was wrong), with the last job's name, progress and time left still
 # in the status until the next job starts.
 STATE_WORDS = {
-    0: "idle",
-    1: "printing",
-    2: "finished",
-    3: ("idle after finishing its last print (the finished job stays "
-        "shown until the next one starts)"),
-    4: "stopped",
-    5: "paused",
+    0: "ожидание",
+    1: "печать",
+    2: "завершено",
+    3: "ожидание после завершения предыдущей печати; задание останется "
+        "в списке до запуска следующего",
+    4: "остановлено",
+    5: "приостановлено",
 }
 
 # The same codes as the phases the monitoring page reasons about.
@@ -123,9 +123,9 @@ class _WebSocket:
             self.sock.settimeout(timeout)
         except OSError as e:
             raise ProjectError(
-                f"Could not reach the printer at {ip} (port {port}): "
-                f"{e}. Check that the printer is on and on the same "
-                "network, and that the IP address is right.")
+                f"Не удалось подключиться к принтеру {ip} (порт {port}): {e}. "
+                "Убедитесь, что принтер включён, подключён к той же сети, "
+                "что и компьютер, и что IP-адрес указан правильно.")
         key = base64.b64encode(os.urandom(16)).decode("ascii")
         handshake = (f"GET / HTTP/1.1\r\nHost: {ip}:{port}\r\n"
                      "Upgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -142,14 +142,13 @@ class _WebSocket:
         except OSError as e:
             self.close()
             raise ProjectError(
-                f"The printer at {ip} did not answer the connection "
-                f"handshake ({e}).")
+                f"Принтер {ip} не ответил на запрос установления соединения ({e}).")
         if b" 101" not in response.split(b"\r\n", 1)[0]:
             self.close()
             raise ProjectError(
-                f"The printer at {ip} refused the control connection "
-                "- it may not be a Creality K-series printer, or its "
-                "firmware speaks differently. Nothing was sent.")
+                f"Принтер {ip} отклонил подключение для управления. Возможно, "
+                "это не принтер серии Creality K или его прошивка использует "
+                "другой протокол. Команды не отправлялись.")
         # Whatever followed the handshake reply in the same packet is
         # already the first frame - the printer pushes its heartbeat
         # and status the moment the socket opens. Dropping it lost the
@@ -171,7 +170,7 @@ class _WebSocket:
         try:
             self.sock.sendall(header + mask + masked)
         except OSError as e:
-            raise ProjectError(f"Lost the printer connection ({e}).")
+            raise ProjectError(f"Соединение с принтером потеряно ({e}).")
 
     def _read_exact(self, n):
         while len(self._buffer) < n:
@@ -333,11 +332,10 @@ def extract_gcode(sliced_3mf):
             entries = [n for n in z.namelist() if n.endswith(".gcode")]
             if not entries:
                 raise ProjectError(
-                    "The sliced file holds no gcode entry - slice "
-                    "again and retry.")
+                    "В нарезанном файле не найден G-код. Выполните нарезку ещё раз и повторите попытку.")
             return entries[0], z.read(entries[0])
     except zipfile.BadZipFile as e:
-        raise ProjectError(f"The sliced file could not be read: {e}")
+        raise ProjectError(f"Не удалось прочитать нарезанный файл: {e}")
 
 
 def upload_gcode(ip, filename, data, timeout=120):
@@ -359,11 +357,11 @@ def upload_gcode(ip, filename, data, timeout=120):
         with urllib.request.urlopen(request, timeout=timeout) as r:
             if r.status != 200:
                 raise ProjectError(
-                    f"The printer refused the upload (HTTP {r.status}).")
+                    f"Принтер отклонил загрузку файла (HTTP {r.status}).")
     except OSError as e:
         raise ProjectError(
-            f"Uploading to the printer at {ip} failed: {e}. The "
-            "printer was not asked to print anything.")
+            f"Не удалось загрузить файл на принтер {ip}: {e}. Команда запуска "
+            "печати принтеру не отправлялась.")
 
 
 def read_status(ip, timeout=8):
@@ -396,8 +394,8 @@ def read_status(ip, timeout=8):
         ws.close()
     if not merged:
         raise ProjectError(
-            f"The printer at {ip} answered the connection but sent "
-            "no status. Try again in a moment.")
+            f"Принтер {ip} ответил на подключение, но не передал сведения о состоянии. "
+            "Повторите попытку через некоторое время.")
     return merged
 
 
@@ -420,10 +418,10 @@ def pre_send_problem(ip, timeout=8):
     name = Path(str(merged.get("printFileName") or "")).name
     job = f" ({name})" if name else ""
     if state in (1, 5):
-        word = "printing" if state == 1 else "paused mid-print"
-        return (f"Nothing was sent: the printer is {word}{job}. Wait "
-                "for it to finish, or stop it on the printer, then send "
-                "again.")
+        word = "печатает" if state == 1 else "приостановил печать"
+        return (f"Задание не отправлено: принтер {word}{job}. Дождитесь "
+                "завершения печати или остановите её на принтере, затем "
+                "повторите отправку.")
     return None
 
 
@@ -495,13 +493,13 @@ def send_warning(sliced_3mf):
     head = data[:200000].decode("utf-8", "replace")
     if "; multicolor_method = 1" not in head:
         return None
-    return ("Caution: this job was sliced in Creality's multi-material "
-            "(CFS) mode. Sending it from AccessSlice does not yet tell "
-            "the printer which CFS slot to load from, and a job sent "
-            "this way has already printed nothing but a few dots. Until "
-            "that is fixed, send CFS jobs from Creality Print's own "
-            "window (Ctrl+G) or copy the file to a USB drive, or slice "
-            "with the CFS turned off in the project.")
+    return ("Внимание: задание нарезано в многоматериальном режиме Creality "
+            "(CFS). При отправке из AccessSlice принтер пока не получает "
+            "указание, из какого слота CFS загружать материал. Известен случай, "
+            "когда такое задание напечатало лишь несколько точек. Пока эта "
+            "проблема не устранена, отправляйте задания CFS из окна Creality "
+            "Print (Ctrl+G), копируйте файл на USB-накопитель или отключите "
+            "CFS в настройках проекта перед нарезкой.")
 
 
 def start_print(ip, filename, timeout=8):
@@ -538,10 +536,10 @@ def status_lines(merged):
     state = merged.get("state", merged.get("deviceState"))
     if state is not None:
         try:
-            word = STATE_WORDS.get(int(state), f"state code {state}")
+            word = STATE_WORDS.get(int(state), f"неизвестное состояние, код {state}")
         except (TypeError, ValueError):
             word = str(state)
-        lines.append(f"The printer is {word}.")
+        lines.append(f"Состояние принтера: {word}.")
     # With no job under way the printer still carries the last job's
     # name, progress and time left (seen live 2026-09-08 and
     # 2026-09-15): say so in one line and skip the running-job lines.
@@ -549,43 +547,43 @@ def status_lines(merged):
     name = str(merged.get("printFileName") or "").strip()
     progress = merged.get("printProgress", merged.get("dProgress"))
     if name and over:
-        lines.append(f"Last job: {Path(name).name}"
-                     + (f", reached {_num(progress)} percent"
+        lines.append(f"Последнее задание: {Path(name).name}"
+                     + (f", выполнено {_num(progress)} процентов"
                         if progress is not None else "") + ".")
     elif name:
-        lines.append(f"Current job: {Path(name).name}.")
+        lines.append(f"Текущее задание: {Path(name).name}.")
     if progress is not None and not over:
-        lines.append(f"Progress: {_num(progress)} percent.")
+        lines.append(f"Выполнено: {_num(progress)} процентов.")
     left = merged.get("printLeftTime")
     if left and not over:
         try:
             from engine_driver import friendly_duration
-            lines.append(f"Time left: about "
+            lines.append(f"Осталось примерно "
                          f"{friendly_duration(float(left))}.")
         except (TypeError, ValueError):
             pass
     layer, total = merged.get("layer"), merged.get("TotalLayer")
     if layer is not None and total and not over:
-        lines.append(f"Layer {layer} of {total}.")
+        lines.append(f"Слой {layer} из {total}.")
     nozzle = merged.get("nozzleTemp")
     nozzle_t = merged.get("targetNozzleTemp")
     if nozzle is not None:
-        lines.append(f"Nozzle {_num(nozzle)} degrees"
-                     + (f" (target {_num(nozzle_t)})"
+        lines.append(f"Сопло: {_num(nozzle)} °C"
+                     + (f" (цель {_num(nozzle_t)} °C)"
                         if nozzle_t not in (None, 0, "0") else "")
                      + ".")
     bed = merged.get("bedTemp0")
     bed_t = merged.get("targetBedTemp0")
     if bed is not None:
-        lines.append(f"Bed {_num(bed)} degrees"
-                     + (f" (target {_num(bed_t)})"
+        lines.append(f"Стол: {_num(bed)} °C"
+                     + (f" (цель {_num(bed_t)} °C)"
                         if bed_t not in (None, 0, "0") else "") + ".")
     box = merged.get("boxTemp")
     if box not in (None, 0, "0"):
-        lines.append(f"Chamber {_num(box)} degrees.")
+        lines.append(f"Камера: {_num(box)} °C.")
     if not lines:
-        lines.append("The printer answered, but its status held none "
-                     "of the usual fields. Raw keys: "
+        lines.append("Принтер ответил, но в его состоянии нет известных полей. Сырые ключи: "
+                     ""
                      + ", ".join(sorted(merged)[:12]) + ".")
     return lines
 
@@ -849,25 +847,25 @@ def control_lines(merged):
     lines = []
     box_t = merged.get("targetBoxTemp")
     if box_t not in (None, 0, "0", 0.0):
-        lines.append(f"Chamber target {_num(box_t)} degrees.")
+        lines.append(f"Целевая температура камеры: {_num(box_t)} °C.")
     if merged.get("lightSw") is not None:
-        lines.append(f"Light {_on_off(merged['lightSw'])}.")
+        lines.append(f"Освещение: {'включено' if _on_off(merged['lightSw']) == 'on' else 'выключено'}.")
     fans = [(label, merged.get(key)) for label, key in (
-        ("model fan", "fan"), ("side fan", "fanAuxiliary"),
-        ("case fan", "fanCase")) if merged.get(key) is not None]
+        ("вентилятор модели", "fan"), ("боковой вентилятор", "fanAuxiliary"),
+        ("вентилятор корпуса", "fanCase")) if merged.get(key) is not None]
     if fans:
-        lines.append("Fans: " + ", ".join(
-            f"{label} {_num(value)} percent" for label, value in fans)
+        lines.append("Вентиляторы: " + ", ".join(
+            f"{label}: {_num(value)} процентов" for label, value in fans)
             + ".")
     where = position(merged)
     if where:
-        lines.append("Head at " + ", ".join(
+        lines.append("Положение головки: " + ", ".join(
             f"{a.upper()} {where[a]:g}" for a in ("x", "y", "z")
             if a in where) + ".")
     speed = merged.get("curFeedratePct")
     flow = merged.get("curFlowratePct")
     if speed is not None and _num(speed) != "100":
-        lines.append(f"Speed {_num(speed)} percent.")
+        lines.append(f"Скорость печати: {_num(speed)} процентов.")
     if flow is not None and _num(flow) != "100":
-        lines.append(f"Flow {_num(flow)} percent.")
+        lines.append(f"Подача материала: {_num(flow)} процентов.")
     return lines

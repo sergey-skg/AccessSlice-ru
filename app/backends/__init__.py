@@ -27,12 +27,12 @@ def get_backend(slicer_id):
     """
     backend = _BACKENDS.get(slicer_id)
     if backend is None:
-        names = " and ".join(_BACKENDS[i].display_name
+        names = " и ".join(_BACKENDS[i].display_name
                              for i in sorted(_BACKENDS))
         raise BackendError(
-            f"AccessSlice has no support for the slicer '{slicer_id}' "
-            f"yet. Only {names} are supported so far - pick one on "
-            "the Settings page.")
+            f"AccessSlice пока не поддерживает слайсер «{slicer_id}». "
+            f"Доступны следующие слайсеры: {names}. Выберите один из них "
+            "на странице «Настройки».")
     return backend
 
 

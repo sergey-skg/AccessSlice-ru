@@ -34,80 +34,82 @@ EXE_EXAMPLE = ("C:\\Program Files\\Creality\\Creality Print 7.0"
 # "Cool Plate (SuperTack)" are sliced as a Cool Plate without a word,
 # so only these are offered.
 BED_TYPES = (
-    ("Textured PEI Plate", "Textured PEI plate", "textured_plate_temp"),
-    ("High Temp Plate", "Smooth PEI plate (High Temp plate)",
+    ("Textured PEI Plate", "Текстурированный PEI-стол", "textured_plate_temp"),
+    ("High Temp Plate", "Гладкий PEI-стол (высокотемпературный)",
      "hot_plate_temp"),
-    ("Epoxy Resin Plate", "Epoxy resin plate", "epoxy_resin_plate_temp"),
-    ("Cool Plate", "Cool plate", "cool_plate_temp"),
-    ("Engineering Plate", "Engineering plate", "eng_plate_temp"),
+    ("Epoxy Resin Plate", "Стол из эпоксидной смолы", "epoxy_resin_plate_temp"),
+    ("Cool Plate", "Холодный стол", "cool_plate_temp"),
+    ("Engineering Plate", "Инженерный стол", "eng_plate_temp"),
 )
 
 
 def slice_and_send_html(name):
-    return (f"{name} opens with this project. Slicing and sending "
-            "there have NO keyboard shortcuts - they are the two "
-            "buttons in the window's bottom right corner, "
-            '"Slice plate" and "Send print".')
+    return (f"{name} открывает этот проект. Сочетаний клавиш для "
+            "нарезки и отправки там нет. Это две кнопки в правом "
+            "нижнем углу окна: «Нарезать стол» и "
+            "«Отправить на печать».")
 
 
 def send_sliced_html(name):
-    return (f"{name} opens the sliced file with the model on the "
-            "plate. Sending has no keyboard shortcut - it is the "
-            '"Send print" button in the bottom right corner of the '
-            "window. If that proves hard to reach, copy the printable "
-            "file at the path above to a USB drive instead; it is "
-            "complete and printable as it is.")
+    return (f"{name} открывает нарезанный файл с моделью на столе. "
+            "Сочетания клавиш для отправки нет. Это кнопка "
+            "«Отправить на печать» в правом нижнем углу "
+            "окна. Если до неё трудно добраться, скопируйте готовый "
+            "к печати файл по пути выше на USB-накопитель. Он уже "
+            "полный, и его можно печатать как есть.")
 
 
 def handoff_sliced_html(name):
-    return ('Use the "Send print" button in the bottom right corner '
-            "of its window. If it does not offer to print the file "
-            "directly, use the USB path instead - the file is "
-            "complete and printable as it is.")
+    return ("Нажмите кнопку «Отправить на печать» в "
+            "правом нижнем углу окна. Если она не предлагает печатать "
+            "файл сразу, используйте путь через USB-накопитель. Файл "
+            "уже полный, и его можно печатать как есть.")
 
 
 def handoff_project_html(name):
-    return ('Slice with the "Slice plate" button and send with the '
-            '"Send print" button - both sit in the bottom right '
-            "corner of its window; no keyboard shortcuts exist for "
-            "them.")
+    return ("Нарежьте кнопкой «Нарезать стол» и "
+            "отправьте кнопкой «Отправить на печать». "
+            "Обе кнопки в правом нижнем углу окна. Сочетаний клавиш "
+            "для них нет.")
 
 
 def second_window_html(name):
-    return (f"{name} was already open. Whether it reuses the window "
-            "or opens a second one has not been observed yet - if two "
-            "windows exist, close the older one (<kbd>Alt+F4</kbd>) "
-            "so an out-of-date version never gets sliced by mistake.")
+    return (f"{name} уже был открыт. Пока не проверено, использует ли "
+            "он прежнее окно или открывает второе. Если окон два, "
+            "закройте старое (<kbd>Alt+F4</kbd>), чтобы устаревшая "
+            "версия не была нарезана по ошибке.")
 
 
 def limits_body_html(name):
     return f"""
-<p>AccessSlice works on the text inside a saved project file. A few
-things in a {name} project are not stored as text, so no text
-tool - AccessSlice included - can edit them. This page lists them
-honestly, each with its practical workaround.</p>
+<p>AccessSlice работает с текстом внутри сохранённого файла проекта.
+Некоторые вещи в проекте {name} хранятся не как текст, поэтому никакой
+текстовый инструмент, включая AccessSlice, не может их изменить. На
+этой странице они перечислены честно, и у каждого пункта есть
+практический обходной путь.</p>
 
-<h2>Painted-on supports and seams</h2>
-<p>Painting tools store their strokes as per-triangle binary data on
-the mesh itself. There is no text to edit. Workarounds: the
-per-object settings page and the Support tab cover almost everything
-support painting is used for, and the seam position setting (Quality
-tab) chooses nearest, aligned, back or random without painting.</p>
+<h2>Нарисованные поддержки и швы</h2>
+<p>Инструменты рисования хранят штрихи как двоичные данные по каждому
+треугольнику самой сетки. Текста для правки нет. Обходные пути:
+страница настроек объекта и вкладка «Поддержки» покрывают почти всё,
+для чего рисуют поддержки, а настройка положения шва (вкладка
+«Качество») выбирает ближайшее, выровненное, сзади или случайное без
+рисования.</p>
 
-<h2>Starting a job from a model file</h2>
-<p>On Creality Print this does not work yet: the engine's own
-command line crashes when handed a raw model file (a bug upstream in
-{name}, verified 2026-09-01). Import the model in {name} once and
-save the project into the projects folder - everything after that
-happens here, including slicing.</p>
+<h2>Запуск задания из файла модели</h2>
+<p>В Creality Print это пока не работает: командная строка самого
+движка аварийно завершается, если ей передать сырой файл модели
+(ошибка на стороне {name}, проверено 2026-09-01). Один раз
+импортируйте модель в {name} и сохраните проект в папку проектов.
+Всё дальнейшее, включая нарезку, происходит здесь.</p>
 
-<h2>Which plate gets sliced</h2>
-<p>A multi-plate project does not record a chosen plate in the file;
-the plate is picked at slicing time. AccessSlice states this on the
-send page so it is never a surprise.</p>
+<h2>Какой стол нарезается</h2>
+<p>В проекте с несколькими столами выбранный стол в файле не записан.
+Стол выбирается в момент нарезки. AccessSlice сообщает об этом на
+странице отправки, чтобы это не было неожиданностью.</p>
 
-<h2>Shapes themselves</h2>
-<p>AccessSlice moves, rotates, scales and arranges objects, but it
-does not sculpt or repair meshes. Model fixing belongs in the design
-tool that made the model.</p>
+<h2>Сами формы</h2>
+<p>AccessSlice перемещает, поворачивает, меняет масштаб и расставляет
+объекты, но не лепит и не чинит сетки. Чинить модель
+нужно в той программе, в которой она была создана.</p>
 """

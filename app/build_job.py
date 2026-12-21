@@ -56,7 +56,7 @@ def run(cmd, *, timeout=None, capture_output=False, text=False, **kw):
             if job is not None:
                 job._attach(None)
     if job is not None and job.cancelled:
-        raise BuildCancelled("Cancelled while the engine was building.")
+        raise BuildCancelled("Отменено, пока движок собирал проект.")
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
@@ -71,7 +71,7 @@ class BuildJob:
         self.target = Path(target)
         self.model_name = model_name
         self.status = "running"
-        self.stage = "Starting the slicer's engine."
+        self.stage = "Запуск движка слайсера."
         self.notes = []
         self.error = ""
         self.cancelled = False
@@ -91,14 +91,14 @@ class BuildJob:
     def describe(self):
         """One plain-language line for the live region."""
         if self.status == "running":
-            return (f"{self.stage} {friendly_duration(self.elapsed())} "
-                    "so far.")
+            return (f"{self.stage} Прошло "
+                    f"{friendly_duration(self.elapsed())}.")
         if self.status == "done":
-            return (f"Built {self.target.name} in "
+            return (f"Собран {self.target.name}. Прошло "
                     f"{friendly_duration(self.elapsed())}.")
         if self.status == "cancelled":
-            return "Building was cancelled."
-        return f"Building failed: {self.error}"
+            return "Сборка отменена."
+        return f"Сборка не удалась: {self.error}"
 
     def cancel(self):
         """Stop the engine; nothing the build made is kept."""
@@ -140,7 +140,7 @@ class BuildJob:
             self.error = str(e)
             self._finish("cancelled" if self.cancelled else "failed")
         except Exception as e:  # a bug must still end the page's wait
-            self.error = f"An unexpected error stopped the build ({e})."
+            self.error = f"Неожиданная ошибка остановила сборку ({e})."
             self._finish("failed")
         finally:
             _current.job = None

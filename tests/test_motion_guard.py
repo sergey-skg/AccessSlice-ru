@@ -53,10 +53,9 @@ class FloorTests(unittest.TestCase):
             mg.check(["G91", "G1 Z-10 F600", "G90"], at(8),
                      what="Move Z 10 mm down")
         text = str(ctx.exception)
-        self.assertTrue(text.startswith("Nothing was sent."))
-        self.assertIn("would take the nozzle to Z -2, below the plate", text)
-        self.assertIn("The head is at Z 8; the largest step down from here "
-                      "is 8 mm.", text)
+        self.assertTrue(text.startswith("Команда не отправлена."))
+        self.assertIn("опустит сопло до Z -2, ниже уровня стола", text)
+        self.assertIn("Головка сейчас находится на высоте Z 8; максимальное перемещение вниз отсюда — 8 мм.", text)
 
     def test_down_to_the_plate_exactly_passes(self):
         plan = mg.check(["G91", "G1 Z-8 F600", "G90"], at(8))
@@ -70,12 +69,12 @@ class FloorTests(unittest.TestCase):
             mg.check(["G0 Z-1"], at(8))        # absolute is the default
         with self.assertRaises(mg.Refused) as ctx:
             mg.check(["G91", "G1 Z-0.1"], at(0))
-        self.assertIn("already at the plate", str(ctx.exception))
+        self.assertIn("Сопло уже находится на уровне стола", str(ctx.exception))
 
     def test_a_relative_z_down_without_a_height_is_refused(self):
         with self.assertRaises(mg.Refused) as ctx:
             mg.check(["G91", "G1 Z-1"], {})
-        self.assertIn("cannot read how far the nozzle is from the plate",
+        self.assertIn("не может определить расстояние от сопла до стола",
                       str(ctx.exception))
         with self.assertRaises(mg.Refused):
             mg.check(["G91", "G1 Z-1"], None)
@@ -94,9 +93,9 @@ class SidewaysTests(unittest.TestCase):
     def test_sideways_low_is_refused(self):
         with self.assertRaises(mg.Refused) as ctx:
             mg.check(["G91", "G1 X10 F3000", "G90"], at(0.5))
-        self.assertIn("only 0.5 mm from the plate would scrape it",
+        self.assertIn("расстоянии от сопла до стола всего 0.5 мм может поцарапать его",
                       str(ctx.exception))
-        self.assertIn("Move Z up to at least 1 mm first", str(ctx.exception))
+        self.assertIn("поднимите ось Z минимум до 1 мм", str(ctx.exception))
         with self.assertRaises(mg.Refused):
             mg.check(["G1 Y-20"], at(-2))
 
@@ -107,7 +106,7 @@ class SidewaysTests(unittest.TestCase):
     def test_sideways_without_a_height_is_refused(self):
         with self.assertRaises(mg.Refused) as ctx:
             mg.check(["G1 X10"], {})
-        self.assertIn("will not move sideways", str(ctx.exception))
+        self.assertIn("не будет выполнять действие: переместить головку в сторону", str(ctx.exception))
 
     def test_sideways_after_a_home_in_the_same_block_passes(self):
         self.assertEqual(mg.check(["G28", "G1 X10 Y10 F3000"], at(8)).lift,
@@ -130,7 +129,7 @@ class LiftTests(unittest.TestCase):
         self.assertAlmostEqual(mg.check(["G28"], at(2)).lift, 3)
         self.assertAlmostEqual(mg.check(["G28 X Y"], at(-2)).lift, 7)
         self.assertAlmostEqual(mg.check(["G28 Z"], at(0)).lift, 5)
-        self.assertIn("Lifted the nozzle to 5 mm before the home",
+        self.assertIn("сопло поднято на 5 мм",
                       mg.check(["G28"], at(0)).lift_words)
 
     def test_travelling_routines_get_the_lift_too(self):
@@ -142,7 +141,7 @@ class LiftTests(unittest.TestCase):
     def test_a_home_without_a_height_needs_the_hand_check(self):
         with self.assertRaises(mg.Refused) as ctx:
             mg.check(["G28"], {})
-        self.assertIn("tick 'The nozzle is clear of the plate'",
+        self.assertIn("установите флажок «Сопло не касается стола»",
                       str(ctx.exception))
         self.assertEqual(mg.check(["G28"], {}, clear=True).lift, 0)
         self.assertEqual(mg.check(["G28"], None, clear=True).lift, 0)
@@ -150,7 +149,7 @@ class LiftTests(unittest.TestCase):
     def test_a_home_after_a_low_z_move_is_refused(self):
         with self.assertRaises(mg.Refused) as ctx:
             mg.check(["G90", "G1 Z0.5", "G28"], at(8))
-        self.assertIn("Move Z up to at least 3 mm first", str(ctx.exception))
+        self.assertIn("поднимите ось Z минимум до 3 мм", str(ctx.exception))
         # The lift is computed from where the head IS, so a Z move
         # up first and then a home needs none.
         self.assertEqual(mg.check(["G90", "G1 Z10", "G28"], at(1)).lift, 0)
@@ -167,7 +166,7 @@ class BypassTests(unittest.TestCase):
                      "SET_GCODE_OFFSET Z=-1", "M206 Z-2"):
             with self.assertRaises(mg.Refused) as ctx:
                 mg.check([line], at(8))
-            self.assertIn("does not pass it on", str(ctx.exception), line)
+            self.assertIn("не передаёт её принтеру", str(ctx.exception), line)
 
     def test_g92_on_the_extruder_only_passes(self):
         self.assertEqual(mg.check(["G92 E0"], at(8)).lift, 0)
@@ -195,7 +194,7 @@ class JobBuilderTests(unittest.TestCase):
         with self.assertRaises(ProjectError) as ctx:
             pc.build_action("move", _fields(go="Z-", step="10"),
                             position=at(8))
-        self.assertIn("Move Z 10 mm down would take the nozzle to Z -2",
+        self.assertIn("Действие «Переместить ось Z на 10 мм (вниз)» опустит сопло до Z -2",
                       str(ctx.exception))
         name, lines = pc.build_action("move", _fields(go="Z-", step="5"),
                                       position=at(8))
@@ -251,7 +250,7 @@ class DirectBuilderTests(unittest.TestCase):
         with self.assertRaises(ProjectError) as ctx:
             pc.build_direct_action("move", _fields(go="Z-", step="10"),
                                    creality_lan, position=at(8))
-        self.assertIn("Z -2, below the plate", str(ctx.exception))
+        self.assertIn("Z -2, ниже уровня стола", str(ctx.exception))
         name, steps = pc.build_direct_action(
             "move", _fields(go="Z-", step="8"), creality_lan, position=at(8))
         self.assertEqual(steps[0]["params"], {"setPosition": "Z-8 F600"})
@@ -283,7 +282,7 @@ class DirectBuilderTests(unittest.TestCase):
             with self.assertRaises(ProjectError) as ctx:
                 pc.build_direct_action(action, field, creality_lan,
                                        position=at(8), phase="printing")
-            self.assertIn("The printer is printing", str(ctx.exception))
+            self.assertIn("Принтер печатает", str(ctx.exception))
         # Temperatures still go through mid-print.
         name, steps = pc.build_direct_action(
             "nozzle", _fields(temp="200"), creality_lan, position=at(8),
@@ -348,10 +347,9 @@ class DirectJobTests(unittest.TestCase):
         self.assertEqual(job.result, "finished", job.events)
         messages = [e["message"] for e in job.events]
         self.assertIn(mg.Plan().lift_words, messages)
-        self.assertIn("Sent: lift the nozzle to 5 mm first (the printer "
-                      "homes X and Y before Z).", messages)
-        self.assertIn("Head now at X 175.5, Y 175.8, Z 5.", messages)
-        self.assertIn("Sent: home X Y Z.", messages)
+        self.assertTrue(any("Отправлено: Поднять сопло на 5 мм перед возвратом в исходное положение" in m for m in messages))
+        self.assertIn("Головка находится в точке X 175.5, Y 175.8, Z 5.", messages)
+        self.assertIn("Отправлено: Установить начальное положение осей: X Y Z.", messages)
         self.assertEqual(self.fake.homes, ["X Y Z"])
 
     def test_a_home_from_a_stale_position_is_not_sent(self):
@@ -370,7 +368,7 @@ class DirectJobTests(unittest.TestCase):
         self.assertTrue(self.wait(job))
         self.assertEqual(job.result, "finished", job.events)
         messages = " ".join(e["message"] for e in job.events)
-        self.assertIn("The head did not move", messages)
+        self.assertIn("Головка не переместилась", messages)
         self.assertEqual(self.fake.homes, ["X Y Z"])
 
     def test_a_jog_into_the_plate_never_reaches_the_printer(self):

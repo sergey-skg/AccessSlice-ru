@@ -65,20 +65,20 @@ USAGE_KEY = "usage_stats"       # config: True / False / missing = not asked
 
 # What is counted, in the order the Privacy page lists it.
 EVENTS = {
-    "app_starts": "times AccessSlice was started",
-    "jobs_created": "new print jobs built from a model file",
-    "jobs_from_step": "of those, jobs from a STEP file",
-    "jobs_failed": "new print jobs that could not be built",
-    "projects_opened": "project files opened",
-    "slices_done": "slices that finished",
-    "slices_failed": "slices that failed",
-    "sends_network": "jobs sent to the printer over the network",
-    "sends_usb": "jobs copied to a USB drive or a folder",
-    "slicer_opened": "times AccessSlice opened the slicer program",
-    "printer_controls": "printer controls used (preheat, move, pause "
-                        "and the like)",
-    "problems_shown": "problems shown in plain words",
-    "unexpected_errors": "unexpected internal errors",
+    "app_starts": "количество запусков AccessSlice",
+    "jobs_created": "новые задания печати, созданные из файла модели",
+    "jobs_from_step": "из них — задания из файлов STEP",
+    "jobs_failed": "задания печати, которые не удалось создать",
+    "projects_opened": "открытые файлы проектов",
+    "slices_done": "успешно завершённые нарезки",
+    "slices_failed": "нарезки, завершившиеся ошибкой",
+    "sends_network": "задания, отправленные на принтер по сети",
+    "sends_usb": "задания, скопированные на USB-накопитель или в папку",
+    "slicer_opened": "количество запусков слайсера из AccessSlice",
+    "printer_controls": "использование управления принтером (преднагрев, "
+                        "перемещение, пауза и другие команды)",
+    "problems_shown": "предупреждения и ошибки, показанные понятным языком",
+    "unexpected_errors": "непредвиденные внутренние ошибки",
 }
 
 # A printer is reported by model only when its name looks like a

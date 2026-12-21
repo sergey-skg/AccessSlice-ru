@@ -1,4 +1,4 @@
-; AccessSlice.iss - the Inno Setup script for AccessSlice-Setup.exe
+﻿; AccessSlice.iss - the Inno Setup script for AccessSlice-Setup.exe
 ;
 ; Compiled by packaging\build.py (which passes /DAppVersion from
 ; app\version.py) after the PyInstaller bundle exists in
@@ -57,7 +57,7 @@ SignedUninstaller=yes
 #endif
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -68,12 +68,12 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreve
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\AccessSlice"; Filename: "{app}\AccessSlice.exe"; Comment: "Accessible slicing for 3D printing"
-Name: "{group}\Uninstall AccessSlice"; Filename: "{uninstallexe}"
+Name: "{group}\AccessSlice"; Filename: "{app}\AccessSlice.exe"; Comment: "Доступная нарезка для 3D-печати"
+Name: "{group}\Удалить AccessSlice"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\AccessSlice"; Filename: "{app}\AccessSlice.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\AccessSlice.exe"; Description: "Start AccessSlice now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AccessSlice.exe"; Description: "Запустить AccessSlice сейчас"; Flags: nowait postinstall skipifsilent
 ; An update started from inside AccessSlice runs this installer with
 ; /SILENT (app\updater.py): AccessSlice starts again by itself once its
 ; files are replaced.
@@ -101,9 +101,9 @@ begin
   Result := True;
   if not WebView2Installed() then
   begin
-    if MsgBox('AccessSlice opens in its own window using the Microsoft Edge WebView2 runtime, which is not installed on this computer.' + #13#10#13#10 +
-              'Windows 11 includes it; on Windows 10 it is a free download from Microsoft.' + #13#10#13#10 +
-              'Press Yes to open the download page in your browser (then run this installer again), or No to install AccessSlice anyway - it will open in your web browser instead of its own window.',
+    if MsgBox('AccessSlice открывается в отдельном окне с помощью компонента Microsoft Edge WebView2, а на этом компьютере его нет.' + #13#10#13#10 +
+              'В Windows 11 этот компонент входит в состав системы, а для Windows 10 его можно бесплатно скачать у Microsoft.' + #13#10#13#10 +
+              'Нажмите «Да», чтобы открыть страницу загрузки в браузере (затем запустите этот установщик снова), или «Нет», чтобы всё равно установить AccessSlice — тогда программа будет открываться в браузере, а не в отдельном окне.',
               mbConfirmation, MB_YESNO) = IDYES then
     begin
       ShellExec('open', 'https://developer.microsoft.com/microsoft-edge/webview2/', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);

@@ -87,7 +87,7 @@ import toolpath
 import updater
 import viewport
 import webui
-from errors import ProjectError
+from errors import EmptyPlateError, ProjectError
 from watcher import FolderWatcher
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -162,7 +162,7 @@ def slicer_display_name(config):
     for value, name, _supported in config_store.SLICERS:
         if value == config.get("slicer"):
             return name
-    return "your slicer"
+    return "ваш слайсер"
 
 
 def _is_program_of(exe, slicer_id):
@@ -192,19 +192,19 @@ def launch_slicer(config, file_path=None):
     exe = config.get("slicer_exe")
     if not exe or not Path(exe).is_file():
         raise ProjectError(
-            "The slicer program was not found at the configured path. "
-            "Check it on the Settings page."
+            "Программа слайсера не найдена по указанному пути. "
+            "Проверьте путь на странице «Настройки»."
         )
     cmd = [exe] + ([str(file_path)] if file_path else [])
     try:
         subprocess.Popen(cmd, cwd=str(Path(exe).parent))
     except OSError as e:
         raise ProjectError(
-            f"The slicer program could not be started ({e}). Check the "
-            "slicer path on the Settings page, or start it by hand this "
-            "time."
+            f"Не удалось запустить программу слайсера ({e}). Проверьте "
+            "путь к слайсеру на странице «Настройки» или запустите его вручную "
+            "в этот раз."
         )
-    diagnostics.log("Launched the slicer"
+    diagnostics.log("Запущен слайсер"
                     + (f" with {Path(file_path).name}" if file_path
                        else ""))
     online.count("slicer_opened")
@@ -236,6 +236,12 @@ def device_plan(config, machine):
     return {"state": state, "printer": switch.model_name(machine),
             "other": switch.current_device(serials), "switch": switch,
             "serials": serials}
+
+
+_DOING_WHAT_RU = {
+    "showing a page": "показ страницы",
+    "carrying out that action": "выполнение этого действия",
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -377,19 +383,19 @@ class Handler(BaseHTTPRequestHandler):
     def _refuse(self, why):
         """403 with a plain-words page; the attempt goes to the log."""
         diagnostics.log(
-            f"Refused a request that did not come from AccessSlice's own "
-            f"window ({why}; Host: {self.headers.get('Host')!r}, Origin: "
-            f"{self.headers.get('Origin')!r}, path: {self.path})")
+            f"Отклонён запрос не из собственного окна AccessSlice "
+            f"({why}; узел: {self.headers.get('Host')!r}, источник: "
+            f"{self.headers.get('Origin')!r}, путь: {self.path})")
         self._send_error_page(webui.page(
-            "Request refused",
-            "<h1>Request refused</h1>"
-            "<p>AccessSlice only accepts requests from its own window. "
-            "This one arrived from somewhere else - typically another "
-            "website open in a browser trying to reach AccessSlice on "
-            "this computer - so nothing was done.</p>"
-            "<p>If you were using AccessSlice normally when you saw this, "
-            "open it again from the Start menu; the attempt was recorded "
-            "on the Diagnostics page.</p>"), code=403)
+            "Запрос отклонён",
+            "<h1>Запрос отклонён</h1>"
+            "<p>AccessSlice принимает запросы только из собственного окна. "
+            "Этот запрос поступил из другого места — обычно с другого "
+            "сайта, открытого в браузере и пытающегося обратиться к AccessSlice на "
+            "этом компьютере. Поэтому никаких действий выполнено не было.</p>"
+            "<p>Если вы работали в AccessSlice обычным образом, когда увидели это сообщение, "
+            "запустите программу ещё раз из меню «Пуск». Попытка записана "
+            "на странице «Диагностика».</p>"), code=403)
 
     def _msg(self):
         vals = self._query().get("msg")
@@ -398,8 +404,8 @@ class Handler(BaseHTTPRequestHandler):
     def _need_session(self):
         """The open project, or None after redirecting home."""
         if state["session"] is None:
-            self._redirect("/", msg="No project is open. Start a print job "
-                                    "or open a project file first.")
+            self._redirect("/", msg="Проект не открыт. Сначала создайте задание на печать "
+                                    "или откройте файл проекта.")
             return None
         return state["session"]
 
@@ -416,12 +422,12 @@ class Handler(BaseHTTPRequestHandler):
             # wrong server-side - the waiting page retries on its own.
             pass
         except ProjectError as e:
-            diagnostics.log(f"Problem shown to the user: {e}")
+            diagnostics.log(f"Пользователю показана ошибка: {e}")
             online.count("problems_shown")
             self._send_error_page(webui.page(
-                "Problem", f"<h1>Problem</h1>"
+                "Ошибка", f"<h1>Ошибка</h1>"
                 f"<p>{webui.esc(str(e))}</p>"
-                '<p><a href="/">Home</a></p>'))
+                '<p><a href="/">Главная</a></p>'))
         except Exception as e:  # never a blank screen or silent death
             self._send_unexpected_error_page(e, "showing a page")
 
@@ -429,19 +435,20 @@ class Handler(BaseHTTPRequestHandler):
         """The safety net for bugs: plain words on screen, the full
         technical traceback in the diagnostics log."""
         context = f"{doing_what} ({self.path})"
+        doing_what_ru = _DOING_WHAT_RU.get(doing_what, doing_what)
         diagnostics.log_exception(context, exc)
         online.count("unexpected_errors")
         self._send_error_page(webui.page(
-            "Unexpected problem",
-            "<h1>Unexpected problem</h1>"
-            f"<p>AccessSlice hit an internal error while {webui.esc(doing_what)}. "
-            "This is a bug in AccessSlice, not a mistake on your part.</p>"
-            "<p>Your project file on disk was not changed by this - "
-            "changes are only ever written when a save reports success.</p>"
-            "<p>The technical details were written to the diagnostics "
-            "log, so the problem can be reported and fixed.</p>"
-            '<p><a href="/diagnostics">Open the diagnostics page</a></p>'
-            '<p><a href="/">Home</a></p>'),
+            "Непредвиденная ошибка",
+            "<h1>Непредвиденная ошибка</h1>"
+            f"<p>Во время операции «{webui.esc(doing_what_ru)}» произошла внутренняя ошибка AccessSlice. "
+            "Это ошибка в AccessSlice, а не ваша вина.</p>"
+            "<p>Файл проекта на диске не изменён: изменения записываются "
+            "только после успешного сохранения.</p>"
+            "<p>Технические сведения записаны в журнал диагностики, "
+            "чтобы об ошибке можно было сообщить и исправить её.</p>"
+            '<p><a href="/diagnostics">Открыть страницу диагностики</a></p>'
+            '<p><a href="/">Главная</a></p>'),
             code=500)
 
     def _send_error_page(self, html, code=200):
@@ -550,7 +557,7 @@ class Handler(BaseHTTPRequestHandler):
             if backend.lan is None or not ip:
                 return self._send_json({
                     "ok": False,
-                    "error": "No printer address is known."})
+                    "error": "Адрес принтера неизвестен."})
             try:
                 merged = backend.lan.read_status(
                     ip, **self._lan_kwargs(config, backend))
@@ -575,12 +582,11 @@ class Handler(BaseHTTPRequestHandler):
             # parse still running answers with its status.
             entry = self._preview_entry(config)
             if entry is None:
-                return self._send_json({"error": "Nothing has been sliced "
-                                        "yet."})
+                return self._send_json({"error": "Нарезка ещё не выполнялась."})
             if entry["status"] != "ready":
                 return self._send_json({"error": entry["error"] or
-                                        "The preview is still being "
-                                        "prepared.",
+                                        "Предварительный просмотр ещё "
+                                        "готовится.",
                                         "status": entry["status"]})
             if parts[1] == "toolpath":
                 return self._send_bytes(entry["payload"],
@@ -594,7 +600,7 @@ class Handler(BaseHTTPRequestHandler):
             # draw it; no session means nothing to draw.
             session = state["session"]
             if session is None:
-                return self._send_json({"error": "No project is open."})
+                return self._send_json({"error": "Проект не открыт."})
             query = self._query()
             plate = query.get("plate", [""])[0]
             every = query.get("all", [""])[0] == "1"
@@ -604,13 +610,13 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 3 and parts[:2] == ["api", "mesh"]:
             session = state["session"]
             if session is None:
-                return self._send_json({"error": "No project is open."})
+                return self._send_json({"error": "Проект не открыт."})
             objectid = parts[2]
             if objectid not in {o["id"] for o in session.objects()}:
-                return self._send_json({"error": "No such object."})
+                return self._send_json({"error": "Такого объекта нет."})
             blob = viewport.mesh_bytes(session, objectid)
             if blob is None:
-                return self._send_json({"error": "No readable mesh."})
+                return self._send_json({"error": "Не удалось прочитать сетку объекта."})
             return self._send_bytes(blob, "application/octet-stream")
 
         if parts == ["api", "build"]:
@@ -665,7 +671,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._redirect("/project/quality")
                 return self._redirect("/waiting")
             state["watcher"].stop()
-            diagnostics.log(f"The folder watcher found {Path(found).name}")
+            diagnostics.log(f"Наблюдатель папки обнаружил файл {Path(found).name}")
             return self._open_project(found, config)
 
         if parts == ["files"]:
@@ -693,15 +699,15 @@ class Handler(BaseHTTPRequestHandler):
             backend = backend_for(config)
             if backend.lan is None:
                 return self._redirect("/", msg=(
-                    "Asking the printer directly is not available "
-                    f"for {slicer_display_name(config)}."))
+                    "Прямой запрос к принтеру пока недоступен "
+                    f"для слайсера {slicer_display_name(config)}."))
             ip = self._printer_address(config, backend)
             if not ip:
                 return self._redirect("/", msg=(
-                    "No printer address is known yet. It is found "
-                    "by itself once the slicer has seen the printer "
-                    "on the network, or asked for on the slice "
-                    "report page."))
+                    "Адрес принтера пока неизвестен. Он определяется "
+                    "автоматически, когда слайсер обнаружит принтер "
+                    "в сети, либо его можно указать на странице "
+                    "отчёта о нарезке."))
             merged = backend.lan.read_status(
                 ip, **self._lan_kwargs(config, backend))
             lines = backend.lan.status_lines(merged)
@@ -791,8 +797,8 @@ class Handler(BaseHTTPRequestHandler):
             if not plan:
                 return self._redirect(
                     "/project/slice-report" if sliced else "/project/send",
-                    msg=f"{slicer_display_name(config)} is already on "
-                    "this project's printer - nothing to switch.")
+                    msg=f"В {slicer_display_name(config)} уже выбран "
+                    "принтер, указанный в этом проекте. Переключать ничего не нужно.")
             return self._send_html(webui.render_send_device_question(
                 session, slicer_display_name(config), plan["printer"],
                 plan["other"], sliced=sliced, msg=msg,
@@ -810,7 +816,7 @@ class Handler(BaseHTTPRequestHandler):
             objectid = parts[2]
             if objectid not in {o["id"] for o in session.objects()}:
                 return self._redirect("/project/placement",
-                                      msg=f"No object with id {objectid}.")
+                                      msg=f"Объект с идентификатором {objectid} не найден.")
             search = self._query().get("q", [""])[0].strip()
             return self._send_html(webui.render_object_page(
                 session, objectid, q=search, msg=msg))
@@ -819,7 +825,7 @@ class Handler(BaseHTTPRequestHandler):
             key = urllib.parse.unquote(parts[2])
             if key not in session.settings:
                 return self._redirect("/project/all",
-                                      msg=f"No setting named {key}.")
+                                      msg=f"Параметр «{key}» не найден.")
             return self._send_html(
                 webui.render_setting_page(session, key, msg=msg))
 
@@ -893,7 +899,7 @@ class Handler(BaseHTTPRequestHandler):
                         "needs_key": True,
                         "key": self._printer_key(config, backend),
                         "key_label": getattr(backend.lan, "KEY_LABEL",
-                                             "Password"),
+                                             "Пароль"),
                         "key_help": getattr(backend.lan, "KEY_HELP", ""),
                     })
             produced = job.output_file() if job else None
@@ -925,11 +931,11 @@ class Handler(BaseHTTPRequestHandler):
             pass  # browser dropped the connection; see do_GET
         except ProjectError as e:
             # Friendly failure: back to a sensible page with the message.
-            diagnostics.log(f"Problem shown to the user: {e}")
+            diagnostics.log(f"Пользователю показана ошибка: {e}")
             online.count("problems_shown")
             target = "/project/review" if state["session"] else "/"
             try:
-                self._redirect(target, msg=f"Problem: {e}")
+                self._redirect(target, msg=f"Ошибка: {e}")
             except ConnectionError:
                 pass
         except Exception as e:
@@ -948,10 +954,10 @@ class Handler(BaseHTTPRequestHandler):
             path = filedialog.choose(kind, current)
             return self._send_json({"path": path, "problem": ""})
         except filedialog.DialogUnavailable as e:
-            diagnostics.log(f"Browse dialog not shown: {e}")
+            diagnostics.log(f"Не удалось открыть диалог выбора файла: {e}")
             return self._send_json({"path": "", "problem": (
-                "The Windows Open dialog could not be shown, so type "
-                "the full path into the field instead.")})
+                "Не удалось открыть стандартное окно выбора файла Windows. Введите "
+                "полный путь в поле вручную.")})
 
     def _route_post(self):
         parts = self._path_parts()
@@ -969,58 +975,58 @@ class Handler(BaseHTTPRequestHandler):
             config["tour_seen"] = True
             config_store.save(config)
             return self._redirect("/", msg=(
-                "AccessSlice is ready. Help and tour in the top "
-                "navigation brings the tour back any time."))
+                "AccessSlice готова к работе. Раздел «Справка и обзор» в верхнем "
+                "меню позволяет в любой момент снова открыть обзор."))
         if parts == ["coffee", "open"]:
             coffee.open_page()
             config_store.save(coffee.rest(config))
-            diagnostics.log("Opened the buy-me-a-coffee page in the "
+            diagnostics.log("Открыта страница поддержки проекта в "
                             "browser")
             return self._redirect("/", msg=(
-                "Opened buymeacoffee.com/accessible3d in your web "
-                "browser - thank you!"))
+                "Страница buymeacoffee.com/accessible3d открыта в браузере. "
+                "Спасибо за поддержку!"))
         if parts == ["coffee", "later"]:
             config_store.save(coffee.rest(config))
             return self._redirect("/", msg=(
-                "No problem - AccessSlice will ask again in about a "
-                "month."))
+                "Хорошо. AccessSlice напомнит об этом примерно через "
+                "месяц."))
         if parts == ["usage", "answer"]:
             yes = field("answer") == "yes"
             config_store.save(online.set_usage(config, yes))
-            diagnostics.log("Anonymous usage reports "
+            diagnostics.log("Анонимные отчёты об использовании "
                             + ("turned on" if yes else "declined"))
             return self._redirect("/", msg=(
-                "Thank you - AccessSlice will send an anonymous report "
-                "about once a week. The Privacy page shows exactly what "
-                "is sent." if yes else
-                "Understood - nothing about how you use AccessSlice is "
-                "sent. The Privacy page changes this any time."))
+                "Спасибо! AccessSlice будет отправлять анонимный отчёт "
+                "примерно раз в неделю. На странице «Конфиденциальность» указано, "
+                "какие данные отправляются." if yes else
+                "Понятно. Данные об использовании AccessSlice не "
+                "отправляются. Это решение можно изменить на странице «Конфиденциальность»."))
         if parts == ["privacy", "usage"]:
             on = field("on") == "yes"
             config_store.save(online.set_usage(config, on))
             diagnostics.log("Anonymous usage reports turned "
                             + ("on" if on else "off"))
             return self._redirect("/privacy", msg=(
-                "Anonymous usage reports are on." if on else
-                "Anonymous usage reports are off, and what was counted "
-                "so far is deleted."))
+                "Анонимная отправка сведений об использовании включена." if on else
+                "Анонимная отправка сведений об использовании выключена. Собранные "
+                "данные удалены."))
         if parts == ["privacy", "update-check"]:
             on = field("on") == "yes"
             config_store.save(online.set_update_check(config, on))
-            diagnostics.log("Update check turned "
+            diagnostics.log("Проверка обновлений "
                             + ("on" if on else "off"))
             return self._redirect("/privacy", msg=(
-                "The update check is on." if on else
-                "The update check is off."))
+                "Проверка обновлений включена." if on else
+                "Проверка обновлений выключена."))
         if parts == ["update", "download"]:
             offer = updater.offer(config)
             if offer is None:
                 return self._redirect("/", msg=(
-                    "There is no update to download from inside "
-                    "AccessSlice right now."))
+                    "Сейчас нет обновления, которое можно загрузить из "
+                    "AccessSlice."))
             updater.start_download(offer[0], offer[1])
             return self._redirect("/update", msg=(
-                f"Downloading AccessSlice {offer[0]}."))
+                f"Загрузка AccessSlice версии {offer[0]}."))
         if parts == ["update", "install"]:
             offer = updater.offer(config)
             if offer is None:
@@ -1032,9 +1038,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_html(webui.render_installing(offer[0]))
         if parts == ["update", "open"]:
             url = online.open_download(config)
-            diagnostics.log(f"Opened the download page {url}")
+            diagnostics.log(f"Открыта страница загрузки: {url}")
             return self._redirect("/", msg=(
-                f"Opened {url} in your web browser."))
+                f"Страница {url} открыта в браузере."))
 
         if parts[:1] == ["printer"] and len(parts) >= 2:
             return self._post_printer(config, parts[1:], form, field)
@@ -1054,17 +1060,17 @@ class Handler(BaseHTTPRequestHandler):
                     and switch.pending_changes(chosen, serials)):
                 if backend.slicer_running(config.get("slicer_exe")):
                     return self._redirect("/start", msg=(
-                        f"{slicer_display_name(config)} is already "
-                        "running, so the printer choice cannot be set. "
-                        "Close it (Alt+F4 in its window), then press "
-                        "OK here again."))
+                        f"Слайсер {slicer_display_name(config)} уже "
+                        "запущен, поэтому выбрать принтер сейчас нельзя. "
+                        "Закройте его (Alt+F4 в его окне), затем снова нажмите "
+                        "кнопку подтверждения."))
                 try:
                     printer_msgs = switch.set_printer(
                         chosen, config.get("slicer_exe"), serials)
-                    diagnostics.log("Studio printer switch: "
+                    diagnostics.log("Переключение принтера в Bambu Studio: "
                                     + " ".join(printer_msgs))
                 except switch.StudioConfError as e:
-                    diagnostics.log(f"Studio printer switch failed: {e}")
+                    diagnostics.log(f"Не удалось переключить принтер в Bambu Studio: {e}")
                     return self._redirect("/start", msg=str(e))
             if chosen:
                 learn(config, "known_printers", [chosen])
@@ -1084,14 +1090,14 @@ class Handler(BaseHTTPRequestHandler):
             if job and job.status == "running":
                 job.cancel()
                 job.wait(10)
-                diagnostics.log(f"New job from {job.model_name} "
-                                "cancelled")
+                diagnostics.log(f"Новое задание из модели {job.model_name} "
+                                "отменено")
             return self._redirect("/building")
 
         if parts == ["diagnostics", "clear"]:
             diagnostics.clear()
             return self._redirect("/diagnostics",
-                                  msg="The diagnostics log is now empty.")
+                                  msg="Журнал диагностики очищен.")
 
         if parts[0] != "project":
             return self._redirect("/")
@@ -1125,7 +1131,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts[1] == "reload":
             lines = session.reload()
             viewport.reset_cache(session)
-            diagnostics.log(f"Reloaded {session.path.name} after an "
+            diagnostics.log(f"Проект {session.path.name} повторно загружен после "
                             "outside change")
             return_to = field("return_to")
             if not return_to.startswith("/project/"):
@@ -1139,9 +1145,9 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 lines = session.remove_empty_plates()
             except ProjectError as e:
-                return self._redirect(return_to, msg=f"Problem: {e}")
+                return self._redirect(return_to, msg=f"Ошибка: {e}")
             viewport.reset_cache(session)
-            diagnostics.log(f"Empty plates removed on "
+            diagnostics.log(f"Пустые печатные столы удалены в проекте "
                             f"{session.path.name}: " + " ".join(lines))
             return self._redirect(return_to, msg=" ".join(lines))
 
@@ -1152,21 +1158,21 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 lines = session.place_unplaced_objects()
             except ProjectError as e:
-                return self._redirect(return_to, msg=f"Problem: {e}")
+                return self._redirect(return_to, msg=f"Ошибка: {e}")
             viewport.reset_cache(session)
-            diagnostics.log(f"Objects put on their plates on "
+            diagnostics.log(f"Объекты размещены на печатных столах в проекте "
                             f"{session.path.name}: " + " ".join(lines))
             return self._redirect(return_to, msg=" ".join(lines))
 
         if parts[1] == "backups":
             lines = session.restore_backup(field("backup"))
-            diagnostics.log(f"Restore on {session.path.name}: "
+            diagnostics.log(f"Восстановление проекта {session.path.name}: "
                             + " ".join(lines))
             return self._redirect("/project/backups", msg=" ".join(lines))
 
         if parts[1] == "save":
             lines = session.save()
-            diagnostics.log(f"Saved {session.path.name}: "
+            diagnostics.log(f"Сохранён проект {session.path.name}: "
                             + " ".join(lines))
             config_store.remember_recent(config, session.path)
             # Land back on the page the user saved from, never elsewhere.
@@ -1180,11 +1186,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect("/project/send")
             if session.is_stale():
                 return self._redirect("/project/quality", msg=(
-                    "The project file changed on disk after AccessSlice "
-                    "read it - probably saved from "
+                    "После того как AccessSlice прочитала файл проекта, он изменился на диске — "
+                    "вероятно, его сохранили из программы "
                     f"{slicer_display_name(config)}. Reload "
-                    "the file from disk (the warning on this page has "
-                    "the button) and check the settings before sending."))
+                    "Перезагрузите файл с диска (на предупреждении этой страницы есть "
+                    "кнопка для этого) и проверьте настройки перед отправкой."))
             return self._hand_to_slicer(session, config, session.path,
                                         field, sliced=False)
 
@@ -1196,11 +1202,11 @@ class Handler(BaseHTTPRequestHandler):
             if job and job.status == "running":
                 job.cancel()
                 job.wait(5)
-                diagnostics.log(f"Slice cancelled on {session.path.name}")
+                diagnostics.log(f"Нарезка проекта {session.path.name} отменена")
                 return self._redirect("/project/slice-report",
-                                      msg="Slicing cancelled.")
+                                      msg="Нарезка отменена.")
             return self._redirect("/project/send",
-                                  msg="Nothing is being sliced right now.")
+                                  msg="Сейчас ничего не нарезается.")
 
         if parts[1] in ("send-lan", "copy-usb", "show-sliced"):
             # A failed send or copy lands back on the report with the
@@ -1211,32 +1217,32 @@ class Handler(BaseHTTPRequestHandler):
                 if parts[1] == "copy-usb":
                     return self._post_copy_usb(session, config, field)
             except ProjectError as e:
-                diagnostics.log(f"Problem shown to the user: {e}")
+                diagnostics.log(f"Пользователю показана ошибка: {e}")
                 online.count("problems_shown")
                 return self._redirect("/project/slice-report",
-                                      msg=f"Problem: {e}")
+                                      msg=f"Ошибка: {e}")
 
             job = state["slice_job"]
             out = job.output_file() if job else None
             if not out:
                 return self._redirect("/project/send", msg=(
-                    "There is no sliced file yet - slice first."))
+                    "Готового файла пока нет. Сначала выполните нарезку."))
             try:
                 usbcopy.reveal(out)
             except ProjectError as e:
                 return self._redirect("/project/slice-report",
-                                      msg=f"Problem: {e}")
+                                      msg=f"Ошибка: {e}")
             return self._redirect("/project/slice-report", msg=(
-                f"Opened File Explorer with {out.name} selected - "
-                "Alt+Tab to it. Copy the file from there to wherever "
-                "the printer reads it from."))
+                f"В Проводнике Windows выбран файл {out.name}. "
+                "Переключитесь на него сочетанием Alt+Tab. Скопируйте файл туда, "
+                "откуда принтер загружает файлы."))
 
         if parts[1] == "send-sliced":
             job = state["slice_job"]
             out = job.output_file() if job else None
             if not out:
                 return self._redirect("/project/send", msg=(
-                    "There is no sliced file yet - slice first."))
+                    "Готового файла пока нет. Сначала выполните нарезку."))
             return self._hand_to_slicer(session, config, out, field,
                                         sliced=True)
 
@@ -1245,12 +1251,12 @@ class Handler(BaseHTTPRequestHandler):
             if job and job.status == "running":
                 job.cancel()
                 job.wait(5)
-                diagnostics.log(f"Slice cancelled on {session.path.name} "
-                                "(project closed)")
-                extra = " The running slice was cancelled."
+                diagnostics.log(f"Нарезка проекта {session.path.name} отменена "
+                                "(проект закрыт)")
+                extra = " Выполнявшаяся нарезка отменена."
             state["slice_job"] = None
             state["session"] = None
-            return self._redirect("/", msg="Project closed." + extra)
+            return self._redirect("/", msg="Проект закрыт." + extra)
 
         # Tab forms that stage settings.
         curated = {tab_id: entries for tab_id, _name, entries
@@ -1287,10 +1293,10 @@ class Handler(BaseHTTPRequestHandler):
         if backend.lan is None or not getattr(backend.lan, "CAN_CONTROL",
                                               False):
             self._redirect("/", msg=(
-                "Controlling the printer from here is not available "
-                f"for {slicer_display_name(config)} yet - it works for "
-                "PrusaSlicer's Core One over PrusaLink and Creality "
-                "Print's K series over the LAN."))
+                "Управление принтером отсюда пока недоступно "
+                f"для слайсера {slicer_display_name(config)}. Оно поддерживается "
+                "для Core One через PrusaLink и принтеров серии K от Creality "
+                "Печать через локальную сеть."))
             return None
         ip = self._printer_address(config, backend)
         key = self._printer_key(config, backend)
@@ -1304,8 +1310,8 @@ class Handler(BaseHTTPRequestHandler):
         lan = backend.lan
         lines, error = [], None
         if not ip:
-            error = ("No printer address is known yet - type it under "
-                     "Connection below.")
+            error = ("Адрес принтера пока неизвестен. Введите его в разделе "
+                     "«Подключение» ниже.")
         else:
             try:
                 merged = lan.read_status(
@@ -1329,11 +1335,11 @@ class Handler(BaseHTTPRequestHandler):
             job.snapshot() if job else None,
             profile["presets"], profile["snippets"], profile["limits"],
             msg=self._msg(),
-            key_label=getattr(lan, "KEY_LABEL", "Password"),
+            key_label=getattr(lan, "KEY_LABEL", "Пароль"),
             key_help=getattr(lan, "KEY_HELP", ""),
             features=profile["features"], mode=profile["mode"], cfs=cfs,
-            printer_name=("the printer" if profile["mode"] == "job"
-                          else "the K-series printer")))
+            printer_name=("принтер" if profile["mode"] == "job"
+                          else "принтер серии K")))
 
     def _get_printer_files(self, config):
         found = self._control_parts(config)
@@ -1342,19 +1348,19 @@ class Handler(BaseHTTPRequestHandler):
         backend, ip, _key = found
         if not ip:
             return self._redirect("/printer/control", msg=(
-                "No printer address is known yet - type it under "
-                "Connection first."))
+                "Адрес принтера пока неизвестен. Введите его в разделе "
+                "Сначала укажите подключение."))
         path = self._query().get("path", [""])[0].strip("/")
         if ".." in path.split("/"):
             return self._redirect("/printer/files",
-                                  msg="Problem: that is not a folder on "
-                                      "the printer.")
+                                  msg="Ошибка: на принтере нет такой папки "
+                                      ".")
         try:
             entries = backend.lan.list_files(
                 ip, path, **self._lan_kwargs(config, backend))
         except ProjectError as e:
             return self._redirect("/printer/control",
-                                  msg=f"Problem: {e}")
+                                  msg=f"Ошибка: {e}")
         return self._send_html(webui.render_printer_files(
             ip, path, entries, msg=self._msg()))
 
@@ -1373,8 +1379,8 @@ class Handler(BaseHTTPRequestHandler):
                                                      field)
             if not ip:
                 return self._redirect(back, msg=(
-                    "Nothing was sent - no printer address is known "
-                    "yet. Type it under Connection first."))
+                    "Ничего не отправлено: адрес принтера неизвестен. "
+                    "Сначала укажите его в разделе «Подключение»."))
             if len(parts) == 2 and parts[0] == "control":
                 return self._post_printer_action(config, backend, ip, key,
                                                  parts[1], field)
@@ -1386,25 +1392,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self._post_printer_file(config, backend, ip, key,
                                                parts[1], field, back)
         except ProjectError as e:
-            diagnostics.log(f"Printer control problem: {e}")
-            return self._redirect(back, msg=f"Problem: {e}")
-        return self._redirect(back, msg="Problem: AccessSlice knows no "
-                                        "such printer action.")
+            diagnostics.log(f"Ошибка управления принтером: {e}")
+            return self._redirect(back, msg=f"Ошибка: {e}")
+        return self._redirect(back, msg="Ошибка: AccessSlice не знает такого действия "
+                                        "для этого принтера.")
 
     def _post_printer_connection(self, config, backend, field):
         lan = backend.lan
         ip = field("ip").strip()
         if not ip:
             return self._redirect("/printer/control", msg=(
-                "Type the printer's address first."))
+                "Сначала введите адрес принтера."))
         needs_key = getattr(lan, "NEEDS_KEY", False)
         key = field("key").strip() if needs_key else ""
         if needs_key and not key:
             key = self._printer_key(config, backend)
         if needs_key and not key:
             return self._redirect("/printer/control", msg=(
-                "Type the printer's "
-                + getattr(lan, "KEY_LABEL", "password") + " too. "
+                "Введите также "
+                + getattr(lan, "KEY_LABEL", "пароль") + ". "
                 + getattr(lan, "KEY_HELP", "")))
         return self._redirect("/printer/control", msg=(
             self._save_printer_connection(config, backend, ip, key)))
@@ -1431,25 +1437,23 @@ class Handler(BaseHTTPRequestHandler):
             keys[backend.id] = key
             config["lan_printer_keys"] = keys
         config_store.save(config)
-        words = "The printer answered"
+        words = "Принтер ответил"
         if isinstance(info, dict):
             name = info.get("printer") or info.get("hostname")
             firmware = info.get("firmware") or info.get("version")
             if name:
                 words += f": {name}"
             if firmware:
-                words += f", firmware {firmware}"
-        diagnostics.log(f"Printer connection saved for {remembered}")
+                words += f", версия прошивки {firmware}"
+        diagnostics.log(f"Сохранено подключение к принтеру: {remembered}")
         if remembered != ip:
-            words += (". It is remembered by its own name, "
-                      f"{remembered}, which follows the printer when "
-                      "your router hands it a new address"
-                      + ("; the password is remembered too." if needs_key
-                         else "."))
+            words += (". Адрес сохранён под собственным именем принтера: "
+                      f"{remembered}; это имя сохранится, даже если маршрутизатор "
+                      "назначит принтеру новый адрес"
+                      + ("; пароль также сохранён." if needs_key else "."))
         else:
-            words += (". The address"
-                      + (" and password are" if needs_key else " is")
-                      + " remembered.")
+            words += (". Адрес"
+                      + (" и пароль сохранены." if needs_key else " сохранён."))
         return words
 
     @staticmethod
@@ -1470,8 +1474,8 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("pause", "resume", "stop"):
             if action == "stop" and field("confirm") != "yes":
                 raise ProjectError(
-                    "Nothing was stopped. Tick the confirmation next to "
-                    "the Stop button first.")
+                    "Принтер не остановлен. Установите флажок подтверждения рядом с кнопкой «Остановить» "
+                    "перед остановкой.")
             merged = lan.read_status(ip, **kwargs)
             if direct:
                 phase = lan.job_phase(merged)
@@ -1479,16 +1483,19 @@ class Handler(BaseHTTPRequestHandler):
                           "stop": ("printing", "paused", "busy")}[action]
                 if phase not in wanted:
                     raise ProjectError(
-                        f"The printer has no running print to {action}. "
+                        f"На принтере нет активного задания, которое можно "
+                        f"{ {'pause': 'приостановить', 'resume': 'продолжить', 'stop': 'остановить'}.get(action, action)}. "
                         + lan.status_lines(merged)[0])
                 getattr(lan, action + "_print")(ip)
-                diagnostics.log(f"Printer asked to {action} its print")
+                diagnostics.log(f"Принтер получил команду: { {'pause': 'приостановить', 'resume': 'продолжить', 'stop': 'остановить'}.get(action, action)} печать")
                 online.count("printer_controls")
-                done = {"pause": "paused", "resume": "resumed",
-                        "stop": "stopped"}[action]
+                done = {"pause": "Печать приостановлена", "resume": "Печать продолжена",
+                        "stop": "Печать остановлена"}[action]
+                command = {"pause": "приостановить печать", "resume": "продолжить печать",
+                           "stop": "остановить печать"}[action]
                 return self._redirect("/printer/control", msg=(
-                    f"Asked the printer to {action}; it should now be "
-                    f"{done}. The printer's own report is below."))
+                    f"Принтеру отправлена команда: {command}. {done}. "
+                    "Ниже приведены данные самого принтера."))
             job_id = merged.get("job_id")
             phase = lan.job_phase(merged)
             wanted = {"pause": ("printing",), "resume": ("paused",),
@@ -1496,16 +1503,17 @@ class Handler(BaseHTTPRequestHandler):
                                "busy")}[action]
             if job_id is None or phase not in wanted:
                 raise ProjectError(
-                    f"The printer has no running print to {action}. "
+                    f"На принтере нет активного задания, которое можно "
+                    f"{ {'pause': 'приостановить', 'resume': 'продолжить', 'stop': 'остановить'}.get(action, action)}. "
                     + lan.status_lines(merged)[0])
             getattr(lan, action + "_job")(ip, job_id, **kwargs)
-            diagnostics.log(f"Printer job {job_id} asked to {action}")
+            diagnostics.log(f"Задание принтера {job_id}: отправлена команда "
+                            f"{ {'pause': 'приостановить', 'resume': 'продолжить', 'stop': 'остановить'}.get(action, action)}")
             online.count("printer_controls")
-            done = {"pause": "paused", "resume": "resumed",
-                    "stop": "stopped"}[action]
+            done = {"pause": "Печать приостановлена", "resume": "Печать продолжена",
+                    "stop": "Печать остановлена"}[action]
             return self._redirect("/printer/control", msg=(
-                f"The print was {done}. The printer's own report is "
-                "below."))
+                f"{done}. Ниже приведены данные самого принтера."))
         # The head position read just before the command is what
         # motion_guard checks every move against (the 2026-09-15
         # plate damage: a jog below the plate, then a home that
@@ -1531,8 +1539,8 @@ class Handler(BaseHTTPRequestHandler):
             state["control_job"] = printer_control.start_job(
                 state["control_job"], lan, ip, key, name, lines)
         return self._redirect("/printer/control", msg=(
-            f"Sent: {name}. The page follows it under The command and "
-            "says when it is done."))
+            f"Отправлено: {name}. Состояние команды отображается в разделе «Команда», "
+            "там же будет объявлено о завершении."))
 
     @staticmethod
     def _printer_file_start_check(lan, ip, kwargs, field):
@@ -1542,10 +1550,10 @@ class Handler(BaseHTTPRequestHandler):
         (pre_send_problem). Raises ProjectError; returns nothing."""
         if field("plate_empty") != "yes":
             raise ProjectError(
-                "Nothing was started. First check with your hands "
-                "that the build plate is empty, then tick the "
-                "confirmation - a leftover print on the plate can "
-                "wreck the printer.")
+                "Печать не запущена. Сначала на ощупь убедитесь, "
+                "что печатная платформа пуста, затем установите флажок подтверждения. "
+                "Оставшаяся на платформе деталь может "
+                "повредить принтер.")
         pre = getattr(lan, "pre_send_problem", None)
         problem = pre(ip, **kwargs) if pre is not None else None
         if problem:
@@ -1558,25 +1566,24 @@ class Handler(BaseHTTPRequestHandler):
         path = field("path").strip("/")
         if verb in ("start", "delete"):
             if not path or ".." in path.split("/"):
-                raise ProjectError("Choose a file on the printer first.")
+                raise ProjectError("Сначала выберите файл на принтере.")
         if verb == "start":
             self._printer_file_start_check(lan, ip, kwargs, field)
             lan.start_print(ip, path, **kwargs)
-            diagnostics.log(f"Printer asked to print {path}")
+            diagnostics.log(f"Принтер получил команду печати файла {path}")
             online.count("printer_controls")
             return self._redirect("/printer", msg=(
-                f"Asked the printer to print {path}. The lines below "
-                "are the printer's own report."))
+                f"Принтеру отправлена команда печати файла {path}. Ниже приведены "
+                "данные самого принтера."))
         if verb == "delete":
             if field("confirm") != "yes":
                 raise ProjectError(
-                    "Nothing was deleted. Tick the confirmation next to "
-                    "the Delete button first.")
+                    "Файл не удалён. Установите флажок подтверждения рядом с кнопкой «Удалить» "
+                    "перед удалением.")
             lan.delete_file(ip, path, **kwargs)
-            diagnostics.log(f"Deleted {path} from the printer")
+            diagnostics.log(f"Файл {path} удалён с принтера")
             online.count("printer_controls")
-            return self._redirect(back, msg=f"Deleted {path} from the "
-                                            "printer.")
+            return self._redirect(back, msg=f"Файл {path} удалён с принтера.")
         if verb == "upload":
             start = field("start") == "yes"
             if start:
@@ -1586,34 +1593,32 @@ class Handler(BaseHTTPRequestHandler):
                 self._printer_file_start_check(lan, ip, kwargs, field)
             source = Path(field("file").strip().strip('"'))
             if not field("file").strip():
-                raise ProjectError("Type the path of the file to upload "
-                                   "first.")
+                raise ProjectError("Сначала введите путь к файлу для отправки "
+                                   ".")
             if not source.is_file():
-                raise ProjectError(f"There is no file at {source}.")
+                raise ProjectError(f"Файл не найден: {source}.")
             if source.suffix.lower() not in (".gcode", ".bgcode"):
                 raise ProjectError(
-                    "Only .gcode and .bgcode files can be printed - "
-                    f"{source.name} is neither.")
+                    "Для печати подходят только файлы .gcode и .bgcode. "
+                    f"Файл {source.name} не относится ни к одному из этих типов.")
             folder = field("folder").strip("/")
             name = lan.safe_gcode_name(source.stem, source)
             target = f"{folder}/{name}" if folder else name
             try:
                 data = source.read_bytes()
             except OSError as e:
-                raise ProjectError(f"The file could not be read: {e}")
+                raise ProjectError(f"Не удалось прочитать файл: {e}")
             lan.upload_gcode(ip, target, data, **kwargs)
-            diagnostics.log(f"Uploaded {source} to the printer as "
+            diagnostics.log(f"Файл {source} загружен на принтер под именем "
                             f"{target}")
             online.count("printer_controls")
             if start:
                 lan.start_print(ip, target, **kwargs)
                 return self._redirect("/printer", msg=(
-                    f"Uploaded {name} and asked the printer to print "
-                    "it."))
+                    f"Файл {name} загружен на принтер, отправлена команда печати."))
             return self._redirect(back, msg=(
-                f"Uploaded {name} ({len(data) // 1024} KB) to the "
-                "printer."))
-        raise ProjectError("AccessSlice knows no such file action.")
+                f"Файл {name} ({len(data) // 1024} КБ) загружен на принтер."))
+        raise ProjectError("AccessSlice не знает такого действия с файлом.")
 
     def _post_setup(self, config, field):
         problems, exe_note = self._apply_setup(config, field)
@@ -1623,7 +1628,7 @@ class Handler(BaseHTTPRequestHandler):
         # later visits to Settings go straight home.
         target = "/" if config.get("tour_seen") else "/tour?first=1"
         return self._redirect(
-            target, msg="Setup complete. AccessSlice is ready to use."
+            target, msg="Настройка завершена. AccessSlice готова к работе."
                         + (f" {exe_note}" if exe_note else ""))
 
     @staticmethod
@@ -1655,34 +1660,32 @@ class Handler(BaseHTTPRequestHandler):
             slicer_exe = config_store.exe_for(
                 config, slicer, backend.detect_exe)
             if slicer_exe and switched:
-                exe_note = (f"The program path switched to "
-                            f"{backend.display_name} at {slicer_exe}.")
+                exe_note = (f"Путь к программе изменён на {backend.display_name}: {slicer_exe}.")
             elif slicer_exe:
-                exe_note = (f"AccessSlice found {backend.display_name} "
-                            f"at {slicer_exe} by itself.")
+                exe_note = (f"AccessSlice автоматически обнаружила {backend.display_name}: {slicer_exe}.")
         problems = []
         if projects_dir:
             try:
                 Path(projects_dir).mkdir(parents=True, exist_ok=True)
             except OSError as e:
-                problems.append(f"Could not create the projects folder: {e}")
+                problems.append(f"Не удалось создать папку проектов: {e}")
         else:
-            problems.append("The projects folder is required.")
+            problems.append("Необходимо указать папку проектов.")
         if not slicer_exe or not Path(slicer_exe).is_file():
-            problems.append("The slicer program was not found at that "
-                            "path. Leave the field empty to let "
-                            "AccessSlice look in the standard install "
-                            "places.")
+            problems.append("Программа слайсера не найдена по этому пути. "
+                            "Оставьте поле пустым, чтобы "
+                            "AccessSlice выполнила поиск в стандартных папках установки. "
+                            "")
         elif (backend.exe_names
               and Path(slicer_exe).name.lower()
               not in tuple(n.lower() for n in backend.exe_names)):
             expected = " or ".join(backend.exe_names)
             detected = backend.detect_exe()
             problems.append(
-                f"That file is not {backend.display_name}'s program - "
-                f"its program is called {expected}."
-                + (f" AccessSlice found it at {detected}; paste that, "
-                   "or leave the field empty to use it."
+                f"Этот файл не является программой {backend.display_name}. "
+                f"Её имя: {expected}."
+                + (f" AccessSlice нашла программу по адресу {detected}; вставьте этот путь "
+                   "или оставьте поле пустым, чтобы использовать найденную программу."
                    if detected else ""))
         if problems:
             return problems, exe_note
@@ -1762,13 +1765,13 @@ class Handler(BaseHTTPRequestHandler):
         remembered = config.get("lan_printer_ips", {}).get(backend.id, "")
         values = {"ip": from_slicer or remembered,
                   "needs_key": getattr(lan, "NEEDS_KEY", False),
-                  "key_label": getattr(lan, "KEY_LABEL", "Password"),
+                  "key_label": getattr(lan, "KEY_LABEL", "Пароль"),
                   "key_help": getattr(lan, "KEY_HELP", "")}
         if from_slicer:
             values["found_note"] = (
-                f"AccessSlice found the address in "
-                f"{backend.display_name}'s own records and filled it "
-                "in. Press Test to make sure the printer answers there.")
+                f"AccessSlice нашла адрес в настройках {backend.display_name} и "
+                "подставила его. Нажмите «Проверить подключение», чтобы "
+                "убедиться, что принтер отвечает по этому адресу.")
         if values["needs_key"]:
             keys = config.get("lan_printer_keys")
             values["key"] = ((keys.get(backend.id) if isinstance(keys, dict)
@@ -1785,36 +1788,32 @@ class Handler(BaseHTTPRequestHandler):
         exe = config.get("slicer_exe", "")
         if (config.get("slicer") == backend.id and exe
                 and Path(exe).is_file()):
-            lines.append(f"{backend.display_name} is installed at {exe}.")
+            lines.append(f"{backend.display_name} установлен по адресу {exe}.")
         else:
-            lines.append(f"{backend.display_name}'s program is not set "
-                         "yet - the folders step sets it.")
+            lines.append(f"Путь к {backend.display_name} ещё не задан. Его можно указать "
+                         "на шаге настройки папок.")
         folder = config.get("projects_dir", "")
         projects = (wizard.saved_projects(folder, limit=None)
                     if folder else [])
         if projects:
-            lines.append(f"The projects folder {folder} holds "
-                         f"{len(projects)} project"
-                         f"{'' if len(projects) == 1 else 's'}; the "
-                         f"newest is {projects[0][0]}.")
+            lines.append(f"В папке проектов {folder} находится файлов проектов: "
+                         f"{len(projects)}. Самый новый: {projects[0][0]}.")
         elif folder:
-            lines.append(f"The projects folder is {folder}. It has no "
-                         "project yet - save one from "
-                         f"{backend.display_name} before the first job.")
+            lines.append(f"Папка проектов: {folder}. В ней пока нет проектов. "
+                         f"Перед первым заданием сохраните проект из {backend.display_name}.")
         if backend.lan is not None:
             address = (config.get("lan_printer_ips", {}).get(backend.id)
                        or getattr(backend.lan, "saved_device_address",
                                   lambda: "")())
-            lines.append(f"The printer's address is {address}."
+            lines.append(f"Адрес принтера: {address}."
                          if address else
-                         "The printer's address is not known yet - "
-                         "AccessSlice asks for it at the first send.")
+                         "Адрес принтера пока неизвестен. AccessSlice запросит его при первой отправке.")
         else:
-            lines.append(f"Prints are sent through {backend.display_name}'s "
-                         "own send window; AccessSlice tells you the keys.")
+            lines.append(f"Отправка выполняется в собственном окне {backend.display_name}; "
+                         "AccessSlice подскажет нужные клавиши.")
         lines.append(f"The {printer_name} "
-                     + ("has been tested with AccessSlice." if tested else
-                        "has not been tested with AccessSlice yet."))
+                     + ("проверен с AccessSlice." if tested else
+                        "ещё не проверен с AccessSlice."))
         return lines
 
     def _post_wizard(self, config, rest, field):
@@ -1822,8 +1821,8 @@ class Handler(BaseHTTPRequestHandler):
             found = wizard.choice(field("printer"))
             if not found:
                 return self._redirect("/welcome", msg=(
-                    "Choose your printer first, then press Start the "
-                    "wizard."))
+                    "Сначала выберите принтер, затем нажмите «Начать "
+                    "мастер настройки»."))
             config[wizard.CONFIG_KEY] = found[0]
             config_store.save(config)
             return self._redirect("/welcome/1")
@@ -1842,28 +1841,28 @@ class Handler(BaseHTTPRequestHandler):
             if problems:
                 return self._redirect(here, msg=" ".join(problems))
             return self._redirect(after, msg=(
-                "Saved." + (f" {exe_note}" if exe_note else "")))
+                "Сохранено." + (f" {exe_note}" if exe_note else "")))
         if action == "network":
             ip = field("ip")
             key = field("key")
             if not ip:
                 return self._redirect(here, msg=(
-                    "Type the printer's address first, or skip this "
-                    "step."))
+                    "Сначала введите адрес принтера или пропустите этот "
+                    "шаг."))
             if getattr(backend.lan, "NEEDS_KEY", False) and not key:
                 return self._redirect(here, msg=(
-                    "Type the printer's "
-                    + getattr(backend.lan, "KEY_LABEL", "password")
-                    + " too."))
+                    "Введите также "
+                    + getattr(backend.lan, "KEY_LABEL", "пароль")
+                    + "."))
             try:
                 words = self._save_printer_connection(config, backend,
                                                       ip, key)
             except ProjectError as e:
-                diagnostics.log(f"Wizard printer check failed: {e}")
+                diagnostics.log(f"Не удалось проверить принтер в мастере настройки: {e}")
                 return self._redirect(here, msg=(
-                    f"The printer did not answer: {e} Nothing was "
-                    "saved. Check the address and try again, or skip "
-                    "this step."))
+                    f"Принтер не ответил: {e} Данные не были "
+                    "сохранены. Проверьте адрес и повторите попытку или пропустите "
+                    "этот шаг."))
             return self._redirect(after, msg=words)
         if action == "launch":
             try:
@@ -1871,29 +1870,29 @@ class Handler(BaseHTTPRequestHandler):
             except ProjectError as e:
                 return self._redirect(here, msg=str(e))
             return self._redirect(here, msg=(
-                f"{backend.display_name} is starting. It can take a "
-                "while to appear - check with Alt+Tab."))
+                f"Запускается {backend.display_name}. Это может занять "
+                "некоторое время. Найдите его окно сочетанием Alt+Tab."))
         if action == "check":
             count = len(wizard.saved_projects(
                 config.get("projects_dir", ""), limit=None))
             return self._redirect(here, msg=(
-                f"Found {count} project{'' if count == 1 else 's'} in "
-                "the projects folder." if count else
-                "No project in the projects folder yet."))
+                f"В папке проектов найдено файлов: {count}. "
+                "." if count else
+                "В папке проектов пока нет файлов."))
         if action == "finish":
             if not config_store.is_complete(config):
                 folders = steps.index("folders") + 1
                 return self._redirect(f"/welcome/{folders}", msg=(
-                    "One thing is still needed before AccessSlice can "
-                    "start: the projects folder and the slicer "
-                    "program."))
+                    "Чтобы запустить AccessSlice, необходимо указать "
+                    "папку проектов и программу слайсера. "
+                    ""))
             config[wizard.DONE_KEY] = True
             config_store.save(config)
-            diagnostics.log("Setup wizard finished for "
+            diagnostics.log("Мастер настройки завершён для принтера "
                             + config[wizard.CONFIG_KEY])
             target = "/" if config.get("tour_seen") else "/tour?first=1"
             return self._redirect(target, msg=(
-                "Setup complete. AccessSlice is ready to use."))
+                "Настройка завершена. AccessSlice готова к работе."))
         # Next and Skip simply move on.
         return self._redirect(after if number < len(steps) else here)
 
@@ -1919,7 +1918,7 @@ class Handler(BaseHTTPRequestHandler):
         if job and job.status == "running":
             job.cancel()
             job.wait(5)
-            diagnostics.log("Slice cancelled (another project opened)")
+            diagnostics.log("Нарезка отменена: открыт другой проект")
         state["slice_job"] = None
         state["session"] = session
         config_store.remember_recent(config, session.path)
@@ -1930,9 +1929,9 @@ class Handler(BaseHTTPRequestHandler):
         learn(config, "known_filaments",
               session.settings.get("filament_settings_id") or [])
         diagnostics.log(
-            f"Opened {session.path.name} (written by "
-            f"{session.application}, "
-            f"{len(session.structure_notes)} structure note(s))")
+            f"Открыт проект {session.path.name} (создан в "
+            f"{session.application}; замечаний о структуре: "
+            f"{len(session.structure_notes)})")
         online.count("projects_opened")
         # Structure notes are spoken with the open message AND stay
         # visible on every editor page until the project is closed.
@@ -1940,7 +1939,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._redirect(
             "/project/quality",
             msg=(f"{note} " if note else "")
-                + f"Opened {session.path.name}. "
+                + f"Открыт проект {session.path.name}. "
                 + " ".join(session.summary())
                 + (f" {notes}" if notes else ""))
 
@@ -1956,37 +1955,37 @@ class Handler(BaseHTTPRequestHandler):
         backend = backend_for(config)
         if backend.newjob is None:
             return self._redirect("/start", msg=(
-                "Starting from a model file is not available for "
-                f"{slicer_display_name(config)} yet - its engine "
-                "crashes when handed a raw model file (a bug in the "
-                "slicer itself, not in your file). Import the model "
-                f"in {slicer_display_name(config)} once and save the "
-                "project into the projects folder; everything after "
-                "that happens here, including slicing."))
+                "Создание проекта из файла модели пока недоступно для "
+                f"{slicer_display_name(config)}: движок этого слайсера "
+                "аварийно завершается при передаче файла модели (это ошибка "
+                "самого слайсера, а не вашего файла). Импортируйте модель "
+                f"в {slicer_display_name(config)} и сохраните "
+                "проект в папку проектов. Все дальнейшие действия "
+                "можно выполнять здесь, включая нарезку."))
         printer = field("printer")
         model = field("model_path").strip().strip('"')
         if not model:
             return self._redirect("/start", msg=(
-                "Type the full path of the model file first."))
+                "Сначала введите полный путь к файлу модели."))
         model_path = Path(model)
         if not model_path.is_file():
             return self._redirect("/start", msg=(
-                f"No file was found at {model}. Check the path - it "
-                "must include the folder and the file name."))
+                f"Файл по пути {model} не найден. Проверьте путь: он "
+                "должен содержать папку и имя файла."))
         if model_path.suffix.lower() not in backend.newjob.MODEL_SUFFIXES:
             return self._redirect("/start", msg=(
-                f"{model_path.name} is not a model file AccessSlice "
-                "can start from. It takes STL, STEP and OBJ files. "
-                "A 3MF project opens directly from the Open a "
-                "project page instead."))
+                f"{model_path.name} — это не файл модели, с которого AccessSlice "
+                "может создать проект. Поддерживаются файлы STL, STEP и OBJ. "
+                "Проект 3MF можно сразу открыть через раздел "
+                "«Открыть проект»."))
         if not printer:
             return self._redirect("/start", msg=(
-                "Choose which printer this job is for first."))
+                "Сначала выберите принтер для этого задания."))
         exe = config.get("slicer_exe")
         if not exe or not Path(exe).is_file():
             return self._redirect("/start", msg=(
-                "The slicer program was not found at the configured "
-                "path. Check it on the Settings page."))
+                "Программа слайсера не найдена по указанному пути. "
+                "Проверьте путь на странице «Настройки»."))
 
         projects_dir = Path(config["projects_dir"])
         projects_dir.mkdir(parents=True, exist_ok=True)
@@ -1998,20 +1997,19 @@ class Handler(BaseHTTPRequestHandler):
         donor = backend.newjob.find_donor(candidates, printer)
         if donor is None:
             return self._redirect("/start", msg=(
-                f"No project saved for {printer} exists yet, and "
-                "AccessSlice builds new projects on the settings of an "
-                f"existing one. Use the {slicer_display_name(config)} "
-                "way further down "
-                "this page once - every job for this printer after "
-                "that starts right here."))
+                f"Для принтера {printer} ещё нет сохранённого проекта. "
+                "AccessSlice создаёт новые проекты на основе настроек "
+                f"существующего проекта. Один раз воспользуйтесь способом для {slicer_display_name(config)}, "
+                "описанным ниже на этой странице. "
+                "После этого каждое новое задание для этого принтера "
+                "можно будет создавать прямо здесь."))
 
         running = state["build_job"]
         if running and running.status == "running":
             return self._redirect("/building", msg=(
-                f"{running.model_name} is still being built - one "
-                "build at a time."))
+                f"Проект {running.model_name} ещё создаётся. Одновременно можно создавать только один проект."))
         target = backend.newjob.unique_target(projects_dir, model_path)
-        diagnostics.log(f"New job from {model_path.name} started "
+        diagnostics.log(f"Начато создание задания из модели {model_path.name} "
                         f"(donor {donor.name})")
         job = build_job.BuildJob(
             lambda: backend.newjob.create_project(exe, donor,
@@ -2039,16 +2037,15 @@ class Handler(BaseHTTPRequestHandler):
                                                          msg=self._msg()))
         if job.status == "cancelled":
             return self._redirect("/start", msg=(
-                f"Building the project from {job.model_name} was "
-                "cancelled. Nothing was kept."))
+                f"Создание проекта из модели {job.model_name} отменено. Изменения не сохранены."))
         if job.status == "failed":
-            diagnostics.log(f"New job from {job.model_name} failed: "
+            diagnostics.log(f"Не удалось создать задание из модели {job.model_name}: "
                             f"{job.error}")
             online.count("jobs_failed")
-            return self._redirect("/start", msg=f"Problem: {job.error}")
-        diagnostics.log(f"New job: created {job.target.name} from "
-                        f"{job.model_name} (donor {job.donor_name}) in "
-                        f"{job.elapsed()} s")
+            return self._redirect("/start", msg=f"Ошибка: {job.error}")
+        diagnostics.log(f"Создан проект {job.target.name} из модели "
+                        f"{job.model_name} (проект-источник: {job.donor_name}) "
+                        f"за {job.elapsed()} с")
         online.count("jobs_created", printer=job.printer)
         if step_mesh.is_step(job.model_name):
             online.count("jobs_from_step")
@@ -2057,7 +2054,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._open_project(str(job.target), config,
                                       note=" ".join(job.notes))
         except ProjectError as e:
-            return self._redirect("/start", msg=f"Problem: {e}")
+            return self._redirect("/start", msg=f"Ошибка: {e}")
 
     def _post_curated(self, session, tab_id, entries, form, field):
         staged = 0
@@ -2258,9 +2255,9 @@ class Handler(BaseHTTPRequestHandler):
                 v = float(value)
             except ValueError:
                 raise ProjectError(
-                    f"{name} needs a plain number; got {value!r}.")
+                    f"В поле «{name}» нужно указать число. Получено значение: {value!r}.")
             if v < 0 and not allow_negative:
-                raise ProjectError(f"{name} cannot be negative.")
+                raise ProjectError(f"Значение поля «{name}» не может быть отрицательным.")
             return value.strip()
 
         # The matrix: fields flush__<extruder>_<from>_<to>, diagonal
@@ -2280,8 +2277,8 @@ class Handler(BaseHTTPRequestHandler):
                 pos = e * n * n + i * n + j
                 if 0 <= pos < len(new) and i != j:
                     new[pos] = numeric(
-                        f"Flush volume from filament {i + 1} to "
-                        f"{j + 1}", value)
+                        f"Объём прочистки при переходе с филамента {i + 1} "
+                        f"на филамент {j + 1}", value)
             if session.stage_setting(session.catalog.FLUSH_MATRIX_KEY, new):
                 staged += 1
 
@@ -2388,8 +2385,8 @@ class Handler(BaseHTTPRequestHandler):
                           else float(typed_y) - cy_off)
                 except ValueError:
                     raise ProjectError(
-                        f"The position for {o['name']} must be numbers "
-                        "in millimetres.")
+                        f"Координаты объекта «{o['name']}» должны быть указаны числами "
+                        "в миллиметрах.")
             if moving and session.stage_move(o["id"], lx + ox, ly + oy):
                 staged += 1
                 if plate:
@@ -2397,10 +2394,10 @@ class Handler(BaseHTTPRequestHandler):
                         lx + cx_off, ly + cy_off, plate,
                         (fw, fd) if readable else None)
                     if off:
-                        warning = (f" Warning: {o['name']} is now "
-                                   "partly or wholly outside the "
-                                   f"{plate[0]:g} by {plate[1]:g} mm "
-                                   "plate.")
+                        warning = (f"Предупреждение: объект «{o['name']}» "
+                                   "теперь частично или полностью находится "
+                                   f"за пределами печатного стола размером "
+                                   f"{plate[0]:g} × {plate[1]:g} мм.")
             # Move to another plate: the select's baseline is the
             # current plate, so an untouched chooser stages nothing.
             target = field(f"replate__{o['id']}")
@@ -2461,17 +2458,15 @@ class Handler(BaseHTTPRequestHandler):
                     check["lines"] = self._describe_height(
                         session, check)
                 except ProjectError as e:
-                    msg = f"Problem: {e}"
+                    msg = f"Ошибка: {e}"
             if q("openings") in plates:
                 openings = {"plate": q("openings"),
                             "found": session.covered_heights(
                                 q("openings"))}
                 n = len(openings["found"])
                 msg = msg or (
-                    f"Plate {q('openings')}: {n} height"
-                    f"{'s' if n != 1 else ''} found where an opening "
-                    "gets covered." if n else
-                    f"Plate {q('openings')}: no opening gets covered.")
+                    f"На столе {q('openings')} найдено мест закрытия отверстий: {n}." if n else
+                    f"На столе {q('openings')} нет отверстий, которые закрываются следующим слоем.")
         return self._send_html(webui.render_layers_tab(
             session, check=check, openings=openings, msg=msg))
 
@@ -2495,12 +2490,12 @@ class Handler(BaseHTTPRequestHandler):
                 title = session.stage_layer_event_removal(
                     plate, field("remove"))
             except ProjectError as e:
-                return self._redirect(target, msg=f"Problem: {e}")
+                return self._redirect(target, msg=f"Ошибка: {e}")
             return self._redirect(target, msg=(
-                f"Plate {plate}: {title} taken away. "
+                f"Стол {plate}: событие «{title}» удалено. "
                 + self._staged_msg(1, session, advice=False)
                 if session.pending else
-                f"Plate {plate}: {title} taken away; nothing is waiting."))
+                f"Стол {plate}: событие «{title}» удалено; подготовленных изменений больше нет."))
         what = field("what", "pause")
         height = field("height").replace(",", ".")
         filament = field("filament") if what == "change" else None
@@ -2517,9 +2512,9 @@ class Handler(BaseHTTPRequestHandler):
                 {"plate": plate, "what": what, "height": height,
                  "filament": filament or ""})
             return self._redirect(f"{target}?{query}",
-                                  msg=f"Problem: {e}")
+                                  msg=f"Ошибка: {e}")
         return self._redirect(target, msg=(
-            f"Added on plate {plate}, not saved yet. " + " ".join(lines)
+            f"Добавлено на печатный стол {plate}, пока не сохранено. " + " ".join(lines)
             + " " + self._staged_msg(1, session, advice=False)))
 
     @staticmethod
@@ -2544,9 +2539,8 @@ class Handler(BaseHTTPRequestHandler):
                     target = float(typed.replace("mm", "").strip())
             except ValueError:
                 raise ProjectError(
-                    f"The {axis.upper()} size of {o['name']} must be a "
-                    "number of millimetres, or a percentage such as "
-                    "150%.")
+                    f"Размер объекта «{o['name']}» по оси {axis.upper()} должен быть "
+                    "указан в миллиметрах или процентах, например 150 %.")
             targets.append((target, shown_mm))
         changed = [(i, t) for i, t in enumerate(targets) if t is not None]
         if not changed:
@@ -2554,12 +2548,12 @@ class Handler(BaseHTTPRequestHandler):
         if field(f"keepprop__{oid}"):
             if len(changed) > 1:
                 raise ProjectError(
-                    f"With keep proportions ticked, change only one of "
-                    f"the sizes of {o['name']} - the others follow.")
+                    f"При включённом сохранении пропорций изменяйте только один размер объекта "
+                    f"{o['name']}. Остальные размеры изменятся автоматически.")
             _i, (target, shown_mm) = changed[0]
             if target <= 0 or shown_mm <= 0:
                 raise ProjectError(
-                    f"The size of {o['name']} must be more than 0 mm.")
+                    f"Размер объекта «{o['name']}» должен быть больше 0 мм.")
             facts = session.object_transform_facts(oid)
             staged_scale = next((c for c in session.pending
                                  if c["kind"] == "scale"
@@ -2569,8 +2563,8 @@ class Handler(BaseHTTPRequestHandler):
                    facts["scale_percent"] if facts else None)
             if not now:
                 raise ProjectError(
-                    f"The current size of {o['name']} could not be "
-                    "read, so it cannot be scaled here.")
+                    f"Не удалось определить текущий размер объекта «{o['name']}», "
+                    "поэтому здесь нельзя изменить его масштаб.")
             return int(bool(session.stage_scale(
                 oid, now * target / shown_mm)))
         return int(bool(session.stage_stretch(
@@ -2586,42 +2580,45 @@ class Handler(BaseHTTPRequestHandler):
                 count, notes = session.stage_copy(
                     oid, field(f"copies__{oid}", "1") or "1")
                 plural = "copies" if count != 1 else "copy"
-                msg = (f"Staged {count} {plural} of "
-                       f"{names.get(oid, 'the object')}, laid out with "
-                       "the rest of the plate. They appear as objects "
-                       "after you save." + "".join(" " + n for n in notes))
+                msg = (f"Подготовлено копий: {count} для объекта "
+                       f"{names.get(oid, 'без названия')}. Копии будут "
+                       "размещены вместе с остальными объектами стола "
+                       "после сохранения." + "".join(" " + n for n in notes))
             elif field("remove"):
                 oid = field("remove")
                 if session.stage_remove(oid):
-                    msg = (f"Staged: {names.get(oid, 'the object')} will "
-                           "be removed when you save - any other staged "
-                           "change to it was dropped. Discard on Review "
-                           "changes to keep it.")
+                    msg = (f"Подготовлено удаление объекта "
+                           f"{names.get(oid, 'без названия')}. При сохранении "
+                           "он будет удалён, а остальные подготовленные "
+                           "изменения для него отменены. Чтобы сохранить "
+                           "объект, отмените удаление на вкладке "
+                           "«Проверка изменений».")
                 else:
-                    msg = (f"{names.get(oid, 'The object')} is already "
-                           "staged for removal.")
+                    msg = (f"Для объекта {names.get(oid, 'без названия')} "
+                           "удаление уже подготовлено.")
             elif field("add_model"):
                 pid = field("add_model")
                 path = field(f"addmodel__{pid}", "")
                 if not path.strip():
-                    raise ProjectError("Type the model file's full path "
-                                       "first.")
+                    raise ProjectError("Укажите полный путь к файлу модели "
+                                       ".")
                 config = config_store.load()
                 added, notes = session.stage_add_model(
                     path, config.get("slicer_exe"),
                     None if pid == "all" else pid)
-                msg = ("Staged: " + ", ".join(added) + " will be added "
-                       "and laid out with the rest of the plate when "
-                       "you save." + "".join(" " + n for n in notes))
+                msg = ("Подготовлено к применению: " + ", ".join(added) + " будет добавлено "
+                       "и размещено вместе с остальными объектами стола "
+                       "после сохранения." + "".join(" " + n for n in notes))
             else:
                 pid = field("arrange_spill")
                 staged, notes = session.stage_arrange_spill(
                     None if pid == "all" else pid)
-                msg = (f"Staged a spot for {staged} object(s); what did "
-                       "not fit goes onto new plates when you save."
+                msg = (f"Подготовлено место для объектов: {staged}; объекты, "
+                       "которые не поместятся, будут перенесены на новые "
+                       "столы после сохранения."
                        + "".join(" " + n for n in notes))
         except ProjectError as e:
-            msg = f"Nothing staged: {e}"
+            msg = f"Изменения не подготовлены: {e}"
         return self._redirect("/project/placement", msg=msg)
 
     def _post_auto_placement(self, session, field):
@@ -2635,46 +2632,48 @@ class Handler(BaseHTTPRequestHandler):
                 pid = field("arrange")
                 staged, notes = session.stage_arrange(
                     None if pid == "all" else pid)
-                msg = (f"Staged a fresh spot for {staged} object(s), at "
-                       f"least {geometry.ARRANGE_GAP_MM:g} mm apart, "
-                       "centred on the plate."
+                msg = (f"Для объектов подготовлены новые места с зазором не "
+                       f"менее {geometry.ARRANGE_GAP_MM:g} мм между ними. "
+                       "Все объекты размещены на печатном столе."
                        if staged else
-                       "Everything already sits where arranging would "
-                       "put it - nothing staged.")
+                       "Все объекты уже расположены правильно. "
+                       "Автоматическая расстановка не требуется.")
                 msg += "".join(" " + n for n in notes)
             elif field("lay"):
                 oid = field("lay")
-                name = names.get(oid, f"object {oid}")
+                name = names.get(oid, f"объект {oid}")
                 side = field(f"lay_side__{oid}", "largest") or "largest"
                 if side not in session.LAY_SIDES:
                     side = "largest"
                 words = session.SIDE_RESULT[side]
                 if session.stage_orient(oid, side=side):
                     if session.orient_is_drop(oid):
-                        msg = (f"{name} already lies that way, but was "
-                               "off the plate - staged setting it down "
-                               "onto the plate.")
+                        msg = (f"{name} уже лежит этой стороной вниз, но находится "
+                               "не на столе. Подготовлено опускание объекта "
+                               "на стол.")
                     else:
-                        msg = (f"Staged: {name} will be turned with its "
-                               f"{words} facing the plate, resting on "
-                               "it in the same spot.")
+                        msg = (f"Подготовлено: объект {name} будет повёрнут так, "
+                               f"чтобы сторона «{words}» была обращена к столу. "
+                               "Объект останется на прежнем месте и будет "
+                               "стоять на столе.")
                 else:
-                    msg = (f"{name} already lies that way - nothing to "
-                           "change.")
+                    msg = (f"Объект {name} уже лежит этой стороной вниз. "
+                           "Изменения не требуются.")
             elif field("orient"):
                 oid = field("orient")
-                name = names.get(oid, f"object {oid}")
+                name = names.get(oid, f"объект {oid}")
                 if session.stage_orient(oid):
                     if session.orient_is_drop(oid):
-                        msg = (f"Staged: {name} already lies well but "
-                               "was off the plate - it will be set "
-                               "down onto the plate.")
+                        msg = (f"Подготовлено: объект {name} уже правильно "
+                               "ориентирован, но находится не на столе. "
+                               "Он будет опущен на стол.")
                     else:
-                        msg = (f"Staged: {name} will be turned so its "
-                               "most printable side lies on the plate.")
+                        msg = (f"Подготовлено: объект {name} будет повёрнут так, "
+                               "чтобы наиболее подходящая для печати сторона "
+                               "лежала на столе.")
                 else:
-                    msg = (f"{name} already lies with its most "
-                           "printable side down - nothing to change.")
+                    msg = (f"Объект {name} уже лежит наиболее подходящей "
+                           "для печати стороной вниз. Изменения не требуются.")
             else:
                 pid = field("orient_plate")
                 members = next(
@@ -2695,24 +2694,23 @@ class Handler(BaseHTTPRequestHandler):
                         problems.append(str(e))
                 bits = []
                 if turned:
-                    bits.append("Staged a better lying direction for "
+                    bits.append("Подготовлена более устойчивая ориентация объекта "
                                 + ", ".join(turned) + ".")
                 if dropped:
-                    bits.append("Staged setting " + ", ".join(dropped)
-                                + " down onto the plate (the lie was "
-                                "fine, the height was not).")
+                    bits.append("Подготовлено опускание на стол: " + ", ".join(dropped)
+                                + ". Положение объектов было правильным, "
+                                "но высота над столом была неверной.")
                 if fine:
                     bits.append(", ".join(fine)
-                                + (" already lie" if len(fine) > 1
-                                   else " already lies")
-                                + " well - nothing to change.")
+                                + " уже правильно расположены. "
+                                "Изменения не требуются.")
                 bits.extend(problems)
-                msg = " ".join(bits) or "There is nothing on this plate."
+                msg = " ".join(bits) or "На этой платформе нет объектов."
             if session.pending:
-                msg += (f" {len(session.pending)} change(s) waiting in "
-                        "total - review and save to apply.")
+                msg += (f" Ожидают проверки и сохранения изменений: "
+                        f"{len(session.pending)}.")
         except ProjectError as e:
-            msg = f"Problem: {e}"
+            msg = f"Ошибка: {e}"
         return self._redirect("/project/placement", msg=msg)
 
     def _post_object(self, session, objectid, form, field):
@@ -2727,7 +2725,7 @@ class Handler(BaseHTTPRequestHandler):
         label_for = session.catalog.label_for
         if objectid not in {o["id"] for o in session.objects()}:
             return self._redirect("/project/placement",
-                                  msg=f"No object with id {objectid}.")
+                                  msg=f"Объект с идентификатором {objectid} не найден.")
         target = f"/project/object/{objectid}"
 
         remove = field("remove")
@@ -2738,14 +2736,13 @@ class Handler(BaseHTTPRequestHandler):
                 if session.stage_object_setting(objectid, comp, None)]
             if not removed:
                 return self._redirect(target, msg=(
-                    "That override is not set - nothing to remove."))
-            note = (" Its companion values were removed with it."
+                    "Для этого объекта нет переопределения, которое можно удалить."))
+            note = (" Связанные параметры также удалены."
                     if companions else "")
             total = len(session.pending)
             return self._redirect(target, msg=(
-                f"Removal of the {label_for(remove)} override staged."
-                f"{note} {total} change(s) waiting - review and save "
-                "when ready."))
+                f"Подготовлено удаление переопределения «{label_for(remove)}»."
+                f"{note} Ожидают проверки и сохранения изменений: {total}."))
 
         present = set(form.get("__present", []))
         keys = {n[len("obj__"):] for n in form if n.startswith("obj__")}
@@ -2785,20 +2782,19 @@ class Handler(BaseHTTPRequestHandler):
         conflict = session.infill_conflict()
         if not conflict:
             return self._redirect(return_to, msg=(
-                "The infill combination is fine now - nothing changed."))
+                "Сочетание параметров заполнения теперь допустимо. Изменения не требуются."))
         if field("answer") == "yes":
             session.stage_setting(session.PATTERN_KEY,
                                   session.SOLID_PATTERN)
-            done = ("Infill pattern switched to rectilinear "
-                    f"({session.SOLID_PATTERN}) - staged.")
+            done = ("Шаблон заполнения изменён на прямолинейный "
+                    f"({session.SOLID_PATTERN}) — подготовлено к сохранению.")
         else:
             default = session.default_infill_density()
             session.stage_setting(session.DENSITY_KEY, default)
-            done = f"Infill density reset to {default} - staged."
+            done = f"Плотность заполнения возвращена к значению профиля: {default}. Изменение подготовлено к сохранению."
         total = len(session.pending)
         return self._redirect(return_to, msg=(
-            f"{done} {total} change(s) waiting - review and save when "
-            "ready."))
+            f"{done} Ожидают проверки и сохранения изменений: {total}."))
 
     def _post_unit_answer(self, session, field):
         """Studio's mm-or-% dialog answers.
@@ -2814,16 +2810,16 @@ class Handler(BaseHTTPRequestHandler):
         new = session.answer_unit(key, field("answer") == "yes")
         if new is None:
             return self._redirect(return_to, msg=(
-                "That change is no longer staged - nothing to clear up."))
+                "Это изменение больше не подготовлено к применению. Удалять нечего."))
         total = len(session.pending)
         return self._redirect(return_to, msg=(
-            f"{key} staged as {new}. {total} change(s) waiting - review "
-            "and save when ready."))
+            f"Параметр {key} подготовлен со значением {new}. "
+            f"Ожидают проверки и сохранения изменений: {total}."))
 
     def _post_setting(self, session, key, form, field):
         if key not in session.settings:
             return self._redirect("/project/all",
-                                  msg=f"No setting named {key}.")
+                                  msg=f"Параметр «{key}» не найден.")
         current = session.settings[key]
         if isinstance(current, list):
             new = [field(f"{key}__{i}", current[i])
@@ -2840,7 +2836,7 @@ class Handler(BaseHTTPRequestHandler):
         if changed:
             return self._staged_redirect(
                 session, f"/project/setting/{urllib.parse.quote(key)}", 1)
-        msg = f"{key} is unchanged."
+        msg = "Значение не изменилось."
         return self._redirect(f"/project/setting/{urllib.parse.quote(key)}",
                               msg=msg)
 
@@ -2872,12 +2868,11 @@ class Handler(BaseHTTPRequestHandler):
             if not labels:
                 return self._redirect(
                     "/project/review",
-                    msg="Nothing is staged - nothing to discard.")
+                    msg="Нет подготовленных изменений для отмены.")
             n = len(labels)
             return self._redirect("/project/review", msg=(
-                f"All {n} staged change{'s' if n != 1 else ''} "
-                "discarded: " + "; ".join(labels)
-                + ". Nothing is waiting now."))
+                f"Отменены все подготовленные изменения ({n}): " + "; ".join(labels)
+                + ". Подготовленных изменений больше нет."))
         if field("selected"):
             indexes = []
             for v in form.get("drop", []):
@@ -2888,13 +2883,13 @@ class Handler(BaseHTTPRequestHandler):
             labels = session.discard_many(indexes)
             if not labels:
                 return self._redirect("/project/review", msg=(
-                    "No change was ticked. Tick the changes to drop, "
-                    "then press the button again - or use Discard all."))
+                    "Не выбрано ни одного изменения. Установите флажки рядом с изменениями, которые нужно отменить, "
+                    "и снова нажмите кнопку или выберите «Отменить все»."))
             left = len(session.pending)
             return self._redirect("/project/review", msg=(
-                f"Discarded {len(labels)}: " + "; ".join(labels) + ". "
-                + (f"{left} change(s) still staged."
-                   if left else "Nothing is waiting now.")))
+                f"Отменены изменения ({len(labels)}): " + "; ".join(labels) + ". "
+                + (f"Осталось подготовленных изменений: {left}."
+                   if left else "Подготовленных изменений больше нет.")))
         try:
             index = int(field("index", "-1"))
         except ValueError:
@@ -2902,20 +2897,20 @@ class Handler(BaseHTTPRequestHandler):
         change = session.discard_pending(index)
         if change is None:
             return self._redirect("/project/review",
-                                  msg="That change is no longer staged.")
+                                  msg="Это изменение больше не подготовлено к применению.")
         target = change.get("source") or ""
         if not target.startswith("/project/"):
             return self._redirect(
-                "/project/review", msg=f"Discarded: {change['label']}.")
+                "/project/review", msg=f"Отменено изменение: {change['label']}.")
         # Name the landing page when it is a plain tab; other pages
         # (a single setting, one object) describe themselves.
         tab_names = dict(webui.EDITOR_TABS)
-        tab_names["flushing"] = "Flushing and prime tower"
+        tab_names["flushing"] = "Продувка и башня очистки"
         name = tab_names.get(target[len("/project/"):])
-        where = (f"You are back on the {name} tab."
-                 if name else "You are back on the page it came from.")
+        where = (f"Вы вернулись на вкладку «{name}»."
+                 if name else "Вы вернулись на исходную страницу.")
         return self._redirect(
-            target, msg=f"Discarded: {change['label']}. {where}")
+            target, msg=f"Отменено изменение: {change['label']}. {where}")
 
     def _hand_to_slicer(self, session, config, file_path, field, sliced):
         """Open file_path in the slicer, its Device page first pointed
@@ -2945,9 +2940,8 @@ class Handler(BaseHTTPRequestHandler):
             if already and field("device") != "keep":
                 if field("device") == "switch":
                     return self._redirect(question, msg=(
-                        f"{slicer_display_name(config)} is still "
-                        "running - close its window (Alt+F4 in it), "
-                        "then press the first button again."))
+                        f"{slicer_display_name(config)} ещё запущен. Закройте его окно "
+                        "сочетанием Alt+F4, затем снова нажмите первую кнопку."))
                 return self._redirect(question)
             if already:
                 outcome = "kept"
@@ -2955,18 +2949,17 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     msgs = plan["switch"].set_printer(
                         machine, exe, plan["serials"])
-                    diagnostics.log("Studio printer switch before the "
+                    diagnostics.log("Переключение принтера в Bambu Studio перед "
                                     "send: " + " ".join(msgs))
                     outcome = "switched"
                 except plan["switch"].StudioConfError as e:
-                    diagnostics.log(f"Studio printer switch before the "
-                                    f"send failed: {e}")
+                    diagnostics.log(f"Не удалось переключить принтер в Bambu Studio "
+                                    f"перед отправкой: {e}")
                     outcome = "kept"
         elif plan:
             outcome = "kept"  # no serial known: only the user can move it
-            diagnostics.log(f"No device serial known for "
-                            f"{plan['printer']}; the send window may "
-                            "name another printer")
+            diagnostics.log(f"Неизвестен серийный номер принтера {plan['printer']}; "
+                            "в окне отправки может быть указан другой принтер")
         launch_slicer(config, file_path)
         query = [q for q, on in (("sliced=1", sliced),
                                  ("second=1", already),
@@ -2985,31 +2978,31 @@ class Handler(BaseHTTPRequestHandler):
         backend = backend_for(config)
         if backend.lan is None:
             return self._redirect("/project/send", msg=(
-                "Sending straight to the printer is not available "
-                f"for {slicer_display_name(config)}."))
+                "Прямая отправка на принтер пока недоступна "
+                f"для слайсера {slicer_display_name(config)}."))
         job = state["slice_job"]
         out = job.output_file() if job else None
         if not out:
             return self._redirect("/project/send", msg=(
-                "There is no sliced file yet - slice first."))
+                "Готового файла пока нет. Сначала выполните нарезку."))
         ip = field("ip").strip()
         if not ip:
             return self._redirect("/project/slice-report", msg=(
-                "Type the printer's IP address first - it is shown "
-                "in the printer's own network settings."))
+                "Сначала введите IP-адрес принтера. Он указан "
+                "в сетевых настройках самого принтера."))
         needs_key = getattr(backend.lan, "NEEDS_KEY", False)
         key = field("key").strip() if needs_key else ""
         if needs_key and not key:
             return self._redirect("/project/slice-report", msg=(
-                "Type the printer's "
-                + getattr(backend.lan, "KEY_LABEL", "password")
-                + " first. " + getattr(backend.lan, "KEY_HELP", "")))
+                "Введите также "
+                + getattr(backend.lan, "KEY_LABEL", "пароль")
+                + ". " + getattr(backend.lan, "KEY_HELP", "")))
         if field("plate_empty") != "yes":
             return self._redirect("/project/slice-report", msg=(
-                "Nothing was sent. First check with your hands that "
-                "the build plate is empty, then tick the "
-                "confirmation - a leftover print on the plate can "
-                "wreck the printer."))
+                "Ничего не отправлено. Сначала на ощупь убедитесь, "
+                "что печатная платформа пуста, затем установите флажок подтверждения. "
+                "Оставшаяся на платформе деталь может "
+                "повредить принтер."))
         kwargs = {"key": key} if needs_key else {}
         # A cheap hello before a large upload: a wrong address or
         # password is heard about in a second, not after the upload.
@@ -3023,7 +3016,7 @@ class Handler(BaseHTTPRequestHandler):
         pre = getattr(backend.lan, "pre_send_problem", None)
         problem = pre(ip, **kwargs) if pre is not None else None
         if problem:
-            diagnostics.log(f"LAN send refused before upload: {problem}")
+            diagnostics.log(f"Отправка по локальной сети отклонена до загрузки файла: {problem}")
             return self._redirect("/project/slice-report", msg=problem)
         name = backend.lan.safe_gcode_name(session.path.stem, out)
         _entry, data = backend.lan.extract_gcode(out)
@@ -3051,13 +3044,12 @@ class Handler(BaseHTTPRequestHandler):
         # retry needs no retyping.
         backend.lan.start_print(ip, name, **kwargs)
         diagnostics.log(
-            f"LAN send: uploaded {name} ({len(data) // 1024} KB) to "
-            f"{ip} and asked it to start")
+            f"Отправка по локальной сети: файл {name} ({len(data) // 1024} КБ) "
+            f"загружен на принтер {ip}, отправлена команда запуска")
         online.count("sends_network")
         return self._redirect("/printer", msg=(
-            f"Uploaded {name} to the printer and asked it to start. "
-            "The lines below are the printer's own report - check "
-            "again any time."))
+            f"Файл {name} загружен на принтер, и отправлена команда запуска. "
+            "Строки ниже — ответ самого принтера; проверьте его состояние."))
 
     def _post_copy_usb(self, session, config, field):
         """Copy the printable file to a USB drive (or any folder the
@@ -3068,20 +3060,20 @@ class Handler(BaseHTTPRequestHandler):
         out = job.output_file() if job else None
         if not out:
             return self._redirect("/project/send", msg=(
-                "There is no sliced file yet - slice first."))
+                "Готового файла пока нет. Сначала выполните нарезку."))
         target = field("drive").strip() or field("folder").strip()
         if not target:
             return self._redirect("/project/slice-report", msg=(
-                "Choose a drive from the list, or type a folder to "
-                "copy to. Nothing was copied."))
+                "Выберите накопитель из списка или введите папку, в которую нужно "
+                "скопировать файл. Копирование не выполнено."))
         extract = (backend.lan.extract_gcode
                    if getattr(backend, "usb_wants_plain_gcode", False)
                    and backend.lan is not None else None)
         copied = usbcopy.copy_to(out, target, extract=extract)
-        diagnostics.log(f"Copied {copied.name} to {copied.parent}")
+        diagnostics.log(f"Файл {copied.name} скопирован в {copied.parent}")
         online.count("sends_usb")
         return self._redirect("/project/slice-report", msg=(
-            f"Copied {copied.name} to {copied.parent}. "
+            f"Файл {copied.name} скопирован в папку {copied.parent}. "
             + usbcopy.after_copy_note(target)))
 
     def _preview_target(self):
@@ -3121,8 +3113,8 @@ class Handler(BaseHTTPRequestHandler):
         target = self._preview_target()
         if target is None:
             return self._redirect("/project/send", msg=(
-                "Slice the project first - the preview reads the "
-                "sliced file."))
+                "Сначала нарежьте проект: предварительный просмотр использует "
+                "готовый файл нарезки."))
         out, plates, plate = target
         entry = state["preview"].ensure(out, plate, session.plate_size())
         layer = self._query().get("layer", [""])[0]
@@ -3142,20 +3134,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/project/send")
         if session.is_stale():
             return self._redirect("/project/quality", msg=(
-                "The project file changed on disk after AccessSlice "
-                "read it - probably saved from "
-                f"{slicer_display_name(config)}. Reload "
-                "the file from disk (the warning on this page has the "
-                "button) and check the settings before slicing."))
+                "После того как AccessSlice прочитала файл проекта, он изменился на диске — "
+                "вероятно, его сохранили из программы "
+                f"{slicer_display_name(config)}. Повторно загрузите "
+                "файл с диска (на предупреждении этой страницы есть "
+                "кнопка для этого) и проверьте настройки перед нарезкой."))
         job = state["slice_job"]
         if job and job.status == "running":
             return self._redirect("/project/slicing",
-                                  msg="Slicing is already running.")
+                                  msg="Нарезка уже выполняется.")
         exe = config.get("slicer_exe")
         if not exe or not Path(exe).is_file():
             raise ProjectError(
-                "The slicer program was not found at the configured "
-                "path. Check it on the Settings page.")
+                "Программа слайсера не найдена по указанному пути. "
+                "Проверьте путь на странице «Настройки».")
         plate = field("plate", "0")
         if not plate.isdigit():
             plate = "0"
@@ -3170,17 +3162,17 @@ class Handler(BaseHTTPRequestHandler):
             if finished.status == "done":
                 r = finished.report
                 diagnostics.log(
-                    f"Slice finished on {session.path.name} in {e} s: "
-                    f"{engine.friendly_duration(r['total_time_s'])}"
-                    f" print time, {r['total_grams']:.1f} g, "
-                    f"{len(r['warnings'])} warning(s)")
+                    f"Нарезка проекта {session.path.name} завершена за {e} с: "
+                    f"время печати {engine.friendly_duration(r['total_time_s'])}, "
+                    f"филамент {r['total_grams']:.1f} г, "
+                    f"предупреждений: {len(r['warnings'])}")
                 online.count("slices_done", printer=printer)
             elif finished.status != "cancelled":
                 problem = (finished.report or {}).get("error_string") \
                     or (finished.report or {}).get("problem") or ""
                 diagnostics.log(
-                    f"Slice {finished.status} on {session.path.name} "
-                    f"after {e} s: {problem}")
+                    f"Нарезка проекта {session.path.name}: статус {finished.status}, "
+                    f"время {e} с. {problem}")
                 online.count("slices_failed", printer=printer)
 
         # One plate of several: the engine slices a copy holding that
@@ -3197,18 +3189,18 @@ class Handler(BaseHTTPRequestHandler):
                           "engine_plate": 1}
             except ProjectError as e:
                 shutil.rmtree(folder, ignore_errors=True)
-                if "nothing on it" in str(e):
+                if isinstance(e, EmptyPlateError):
                     raise
-                diagnostics.log(f"One-plate copy not made ({e}); "
-                                "slicing the whole project's plate")
+                diagnostics.log(f"Копия одного печатного стола не создана ({e}); "
+                                "вместо этого будет нарезан весь проект")
 
         state["preview"].reset()
         state["slice_job"] = engine.SliceJob(
             exe, session.path, plate=int(plate), on_finish=log_outcome,
             **single)
-        what = "all plates" if plate == "0" else f"plate {plate}"
-        diagnostics.log(f"Slice started on {session.path.name} ({what}"
-                        + (", as a one-plate copy" if single else "")
+        what = "все столы" if plate == "0" else f"стол {plate}"
+        diagnostics.log(f"Начата нарезка проекта {session.path.name} ({what}"
+                        + (", как копия с одним столом" if single else "")
                         + ")")
         return self._redirect("/project/slicing")
 
@@ -3216,11 +3208,11 @@ class Handler(BaseHTTPRequestHandler):
     def _staged_msg(staged, session, advice=True):
         total = len(session.pending)
         if staged == 0:
-            return ("Nothing changed on this tab. "
-                    + (f"{total} change(s) still staged." if total else ""))
+            return ("На этой вкладке нет изменений. "
+                    + (f"Осталось подготовленных изменений: {total}." if total else ""))
         advice = " ".join(session.advice()) if advice else ""
-        return (f"{staged} change(s) staged. {total} in total waiting - "
-                "review and save when ready." + (f" {advice}" if advice
+        return (f"Подготовлено изменений: {staged}. Всего ожидает проверки: {total}. "
+                "Проверьте их и сохраните, когда будете готовы." + (f" {advice}" if advice
                                                  else ""))
 
     # -------------------------------------------------------- helpers
@@ -3249,7 +3241,7 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             when = datetime.datetime.fromtimestamp(p.stat().st_mtime)
             entries.append(
-                (raw, f"{p.name} - last saved {when:%Y-%m-%d %H:%M}"))
+                (raw, f"{p.name} — последнее сохранение: {when:%Y-%m-%d %H:%M}"))
         return entries
 
     @staticmethod

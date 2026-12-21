@@ -179,19 +179,19 @@ class ActionTableTests(unittest.TestCase):
         name, lines = pc.build_action(
             "move", _fields(axis="Z", direction="minus", step="0.1"),
             position=AT)
-        self.assertEqual(name, "Move Z 0.1 mm down")
+        self.assertEqual(name, "Переместить ось Z на 0.1 мм (вниз)")
         self.assertEqual(lines, ["G91", "G1 Z-0.1 F600", "G90"])
 
     def test_bad_numbers_are_refused_in_words(self):
         with self.assertRaises(ProjectError) as ctx:
             pc.build_action("nozzle", _fields(temp="abc"))
-        self.assertIn("must be a number", str(ctx.exception))
+        self.assertIn("должно быть число", str(ctx.exception))
         with self.assertRaises(ProjectError) as ctx:
             pc.build_action("nozzle", _fields(temp="400"))
-        self.assertIn("between 0 and 290", str(ctx.exception))
+        self.assertIn("от 0 до 290", str(ctx.exception))
         with self.assertRaises(ProjectError) as ctx:
             pc.build_action("nozzle", _fields())
-        self.assertIn("Type the nozzle temperature", str(ctx.exception))
+        self.assertIn("Сначала укажите значение поля", str(ctx.exception))
         with self.assertRaises(ProjectError):
             pc.build_action("goto", _fields())
         with self.assertRaises(ProjectError):
@@ -206,7 +206,7 @@ class ActionTableTests(unittest.TestCase):
     def test_the_factory_reset_wants_its_confirmation(self):
         with self.assertRaises(ProjectError) as ctx:
             pc.build_action("factory-settings", _fields())
-        self.assertIn("Nothing was sent", str(ctx.exception))
+        self.assertIn("Команда не отправлена", str(ctx.exception))
 
     def test_unknown_actions_and_empty_gcode_are_refused(self):
         with self.assertRaises(ProjectError):

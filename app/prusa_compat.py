@@ -40,8 +40,8 @@ def unverified_note(version_or_app, what):
     found = series(version_or_app)
     if not found or found in VERIFIED_SERIES:
         return None
-    return (f"{what} comes from PrusaSlicer version {found}, which "
-            f"AccessSlice has not been verified against yet (verified: "
-            f"{VERIFIED_TEXT}). Everything is still checked "
-            "structurally on every save, but if a value looks wrong, "
-            "stop and report it.")
+    return (f"{what} получен из PrusaSlicer версии {found}, с которой "
+            f"AccessSlice ещё не сверялся (проверено: "
+            f"{VERIFIED_TEXT}). При каждом сохранении структура всё "
+            "равно проверяется, но если значение выглядит неверно, "
+            "остановитесь и сообщите об этом.")

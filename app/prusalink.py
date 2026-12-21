@@ -86,10 +86,10 @@ from errors import ProjectError
 # Tells the server this printer wants a password (API key) besides an
 # address; the Creality module has no such thing.
 NEEDS_KEY = True
-KEY_LABEL = "PrusaLink password (API key)"
-KEY_HELP = ("On the printer: Settings, Network, PrusaLink - the "
-            "password shown there, eight characters. It is remembered "
-            "here after the first send.")
+KEY_LABEL = "Пароль PrusaLink (ключ доступа)"
+KEY_HELP = ("На принтере откройте «Настройки», «Сеть», «PrusaLink» и "
+            "укажите показанный там пароль из восьми символов. После "
+            "первой отправки он будет сохранён здесь.")
 DIGEST_USER = "maker"
 
 # Printer state words -> the phases the monitoring page reasons
@@ -104,11 +104,9 @@ _PHASES = {
 DONE_PHASES = ("finished", "stopped", "idle")
 
 STATE_WORDS = {
-    "IDLE": "idle", "READY": "ready to print", "BUSY": "busy",
-    "PRINTING": "printing", "PAUSED": "paused", "FINISHED":
-    "finished with its print", "STOPPED": "stopped", "ERROR": "in an "
-    "error state - see its screen", "ATTENTION": "waiting for you at "
-    "its screen",
+    "IDLE": "ожидание", "READY": "готов к печати", "BUSY": "занят",
+    "PRINTING": "печать", "PAUSED": "приостановлено", "FINISHED":
+    "печать завершена", "STOPPED": "остановлено", "ERROR": "ошибка — проверьте экран принтера", "ATTENTION": "ожидает вашего действия на экране принтера",
 }
 
 
@@ -192,7 +190,7 @@ def extract_gcode(out):
     try:
         return Path(out).name, Path(out).read_bytes()
     except OSError as e:
-        raise ProjectError(f"The sliced file could not be read: {e}")
+        raise ProjectError(f"Не удалось прочитать нарезанный файл: {e}")
 
 
 def _opener(ip, key):
@@ -211,7 +209,7 @@ def _call(ip, key, method, path, data=None, headers=None, timeout=20,
     the words for a 409 (the printer refused because of its state);
     the default is the send's."""
     if not ip:
-        raise ProjectError("The printer's address is missing.")
+        raise ProjectError("Не указан адрес принтера.")
     url = f"http://{ip}{path}"
     request = urllib.request.Request(url, data=data, method=method)
     if key:
@@ -233,26 +231,26 @@ def _call(ip, key, method, path, data=None, headers=None, timeout=20,
             pass
         if e.code in (401, 403):
             raise ProjectError(
-                "The printer refused the PrusaLink password. Check it "
-                "on the printer's screen (Settings, Network, "
-                "PrusaLink) and type it again. Nothing was sent.")
+                "Принтер отклонил пароль PrusaLink. Проверьте его на экране принтера "
+                "в разделе «Настройки» → «Сеть» → «PrusaLink» и введите снова. "
+                "Файл не отправлен.")
         if e.code == 409:
             raise Busy(
                 (busy_message or
-                 "The printer is busy - it is printing, paused, or "
-                 "waiting at its screen - so it did not start the new "
-                 "job. The file is on its USB drive; start it from the "
-                 "printer once it is free.")
+                 "Принтер занят: выполняет печать, приостановлен или ожидает действия "
+                 "на своём экране, поэтому новое задание не запущено. Файл "
+                 "уже находится на USB-накопителе принтера; запустите его, "
+                 "когда принтер освободится.")
                 + (f" ({detail})" if detail else ""))
         if e.code == 404:
-            raise NotFound(f"The printer at {ip} has nothing at {path}.")
+            raise NotFound(f"На принтере {ip} по пути {path} ничего нет.")
         raise ProjectError(
-            f"The printer at {ip} answered HTTP {e.code}"
+            f"Принтер {ip} ответил с кодом HTTP {e.code}"
             + (f": {detail}" if detail else "") + ".")
     except OSError as e:
         raise ProjectError(_unreachable_words(ip, e))
     if status not in (200, 201, 204):
-        raise ProjectError(f"The printer answered HTTP {status}.")
+        raise ProjectError(f"Принтер ответил с кодом HTTP {status}.")
     if not body:
         return {}
     try:
@@ -295,20 +293,18 @@ def _unreachable_words(ip, error):
     host, _port = _split_port(ip)
     reason = getattr(error, "reason", error)
     if not _is_numeric(host) and isinstance(reason, socket.gaierror):
-        return (f"Nothing on this network answers to the name {host}. "
-                "Check that the printer is on and on the same network "
-                "as this PC; its name is on its screen under Settings, "
-                "Network.")
-    words = (f"Could not reach the printer at {ip}: {error}. Check that "
-             "the printer is on and on the same network, and that the "
-             "address is right.")
+        return (f"В этой сети нет устройства с именем {host}. Убедитесь, что принтер "
+                "включён и подключён к той же сети, что и компьютер. Имя "
+                "принтера указано на его экране в разделе «Настройки» → «Сеть».")
+    words = (f"Не удалось подключиться к принтеру {ip}: {error}. Убедитесь, что "
+             "принтер включён, подключён к той же сети, что и компьютер, "
+             "и что адрес указан правильно.")
     if _is_numeric(host):
-        words += (" A printer's address can change when your router "
-                  "hands out a new one - then type the printer's NAME "
-                  "instead (its hostname on the screen under Settings, "
-                  "Network, followed by .local - for example "
-                  "prusa-core-one.local); AccessSlice finds it by "
-                  "name from then on.")
+        words += (" Адрес принтера может измениться, если маршрутизатор назначит ему "
+                  "новый. В таком случае введите ИМЯ принтера вместо адреса "
+                  "(имя указано на экране в разделе «Настройки» → «Сеть»; "
+                  "добавьте к нему .local, например prusa-core-one.local). "
+                  "После этого AccessSlice будет находить принтер по имени.")
     return words
 
 
@@ -364,8 +360,8 @@ def check_printer(ip, key, timeout=10):
     info = _call(ip, key, "GET", "/api/version", timeout=timeout)
     if not isinstance(info, dict) or "api" not in info:
         raise ProjectError(
-            f"The device at {ip} answered, but not as a PrusaLink "
-            "printer. Nothing was sent.")
+            f"Устройство {ip} ответило, но не распознано как принтер с PrusaLink. "
+            "Данные не отправлены.")
     return info
 
 
@@ -435,8 +431,7 @@ def create_folder(ip, path, key="", timeout=20):
         _call(ip, key, "PUT", _file_path(path.rstrip("/") + "/"),
               data=b"", timeout=timeout,
               headers={"Content-Length": "0", "Overwrite": "?1"},
-              busy_message="The printer refused to make the folder "
-                           f"{path}.")
+              busy_message=f"Принтер отказался создать папку {path}.")
     except Busy:
         pass
 
@@ -445,28 +440,25 @@ def delete_file(ip, path, key="", force=False, timeout=20):
     """Remove a file (or an empty folder) from the USB drive."""
     _call(ip, key, "DELETE", _file_path(path), timeout=timeout,
           headers={"Force": "?1" if force else "?0"},
-          busy_message=f"The printer refused to delete {path} - it is "
-                       "printing it, or otherwise busy.")
+          busy_message=f"Принтер отказался удалить {path}: файл печатается или принтер занят.")
 
 
 def pause_job(ip, job_id, key="", timeout=20):
     _call(ip, key, "PUT", f"/api/v1/job/{int(job_id)}/pause", data=b"",
           timeout=timeout, headers={"Content-Length": "0"},
-          busy_message="The printer would not pause - it is not "
-                       "printing right now.")
+          busy_message="Принтер не может приостановить печать, поскольку сейчас ничего не печатает.")
 
 
 def resume_job(ip, job_id, key="", timeout=20):
     _call(ip, key, "PUT", f"/api/v1/job/{int(job_id)}/resume", data=b"",
           timeout=timeout, headers={"Content-Length": "0"},
-          busy_message="The printer would not resume - it is not "
-                       "paused, or a question on its screen is "
-                       "waiting for the knob.")
+          busy_message="Принтер не может продолжить печать: она не приостановлена "
+                       "или на экране отображается вопрос, ожидающий нажатия на ручку управления.")
 
 
 def stop_job(ip, job_id, key="", timeout=20):
     _call(ip, key, "DELETE", f"/api/v1/job/{int(job_id)}", timeout=timeout,
-          busy_message="The printer would not stop the job.")
+          busy_message="Принтер не смог остановить задание.")
 
 
 def read_status(ip, key="", timeout=10):
@@ -475,8 +467,8 @@ def read_status(ip, key="", timeout=10):
     status = _call(ip, key, "GET", "/api/v1/status", timeout=timeout)
     if not isinstance(status, dict) or "printer" not in status:
         raise ProjectError(
-            f"The printer at {ip} answered, but not with a PrusaLink "
-            "status. Try again in a moment.")
+            f"Принтер {ip} ответил, но не передал данные состояния PrusaLink. "
+            "Повторите попытку через некоторое время.")
     merged = dict(status.get("printer") or {})
     job = status.get("job") or {}
     for field in ("progress", "time_remaining", "time_printing"):
@@ -544,66 +536,65 @@ def status_lines(merged):
     lines = []
     state = str(merged.get("state") or "").upper()
     if state:
-        lines.append("The printer is "
-                     + STATE_WORDS.get(state, f"in state {state}") + ".")
+        lines.append("Состояние принтера: "
+                     + STATE_WORDS.get(state, f"состояние {state}") + ".")
     name = merged.get("file_name")
     if name:
-        lines.append(f"Current job: {name}.")
+        lines.append(f"Текущее задание: {name}.")
     if merged.get("progress") is not None:
-        lines.append(f"Progress: {_num(merged['progress'])} percent.")
+        lines.append(f"Выполнено: {_num(merged['progress'])} процентов.")
     left = merged.get("time_remaining")
     if left:
         try:
             from engine_driver import friendly_duration
-            lines.append("Time left: about "
+            lines.append("Осталось примерно "
                          f"{friendly_duration(float(left))}.")
         except (TypeError, ValueError):
             pass
     nozzle = merged.get("temp_nozzle")
     nozzle_t = merged.get("target_nozzle")
     if nozzle is not None:
-        lines.append(f"Nozzle {_num(nozzle)} degrees"
-                     + (f" (target {_num(nozzle_t)})"
+        lines.append(f"Сопло: {_num(nozzle)} °C"
+                     + (f" (цель {_num(nozzle_t)} °C)"
                         if nozzle_t not in (None, 0, "0") else "")
                      + ".")
     bed = merged.get("temp_bed")
     bed_t = merged.get("target_bed")
     if bed is not None:
-        lines.append(f"Bed {_num(bed)} degrees"
-                     + (f" (target {_num(bed_t)})"
+        lines.append(f"Стол: {_num(bed)} °C"
+                     + (f" (цель {_num(bed_t)} °C)"
                         if bed_t not in (None, 0, "0") else "") + ".")
     chamber = merged.get("temp_chamber")
     chamber_t = merged.get("target_chamber")
     if chamber is not None:
-        lines.append(f"Chamber {_num(chamber)} degrees"
-                     + (f" (target {_num(chamber_t)})"
+        lines.append(f"Камера: {_num(chamber)} °C"
+                     + (f" (цель {_num(chamber_t)} °C)"
                         if chamber_t not in (None, 0, "0") else "")
                      + ".")
     reached = [label for label, temp, target in (
-        ("nozzle", nozzle, nozzle_t), ("bed", bed, bed_t),
-        ("chamber", chamber, chamber_t)) if _at_target(temp, target)]
+        ("сопло", nozzle, nozzle_t), ("стол", bed, bed_t),
+        ("камера", chamber, chamber_t)) if _at_target(temp, target)]
     if reached:
-        lines.append("Heating done: the " + " and ".join(reached)
-                     + (" are" if len(reached) > 1 else " is")
-                     + " at target.")
+        lines.append("Заданная температура достигнута: "
+                     + ", ".join(reached) + ".")
     if merged.get("axis_z") is not None:
         where = [f"{axis.upper()} {_pos(merged[key])}"
                  for axis, key in (("x", "axis_x"), ("y", "axis_y"),
                                    ("z", "axis_z"))
                  if merged.get(key) is not None]
-        lines.append("Head at " + ", ".join(where) + ".")
+        lines.append("Положение головки: " + ", ".join(where) + ".")
     speed, flow = merged.get("speed"), merged.get("flow")
     if speed is not None and flow is not None and (
             _num(speed) != "100" or _num(flow) != "100"):
-        lines.append(f"Speed {_num(speed)} percent, flow {_num(flow)} "
-                     "percent.")
+        lines.append(f"Скорость: {_num(speed)} процентов, подача материала: {_num(flow)} "
+                     "процентов.")
     message = None
     if isinstance(merged.get("status_printer"), dict):
         message = merged["status_printer"].get("message")
     if message and str(message).strip().upper() != "OK":
-        lines.append(f"The printer says: {str(message).strip()}")
+        lines.append(f"Сообщение принтера: {str(message).strip()}")
     if not lines:
-        lines.append("The printer answered, but its status held none "
-                     "of the usual fields. Raw keys: "
+        lines.append("Принтер ответил, но в его состоянии нет известных полей. Сырые ключи: "
+                     ""
                      + ", ".join(sorted(merged)[:12]) + ".")
     return lines

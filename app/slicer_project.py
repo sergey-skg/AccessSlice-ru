@@ -38,7 +38,19 @@ import profiles  # noqa: E402
 
 # The friendly-error class lives in the slicer-neutral errors module;
 # re-exported here because this is where everyone historically got it.
-from errors import ProjectError  # noqa: E402,F401
+from errors import EmptyPlateError, ProjectError  # noqa: E402,F401
+
+def _ru_count(n, one, few, many):
+    """Русская форма существительного при числе: 1 стол, 2 стола, 5 столов."""
+    n = abs(int(n))
+    n10, n100 = n % 10, n % 100
+    if n10 == 1 and n100 != 11:
+        return one
+    if 2 <= n10 <= 4 and not 12 <= n100 <= 14:
+        return few
+    return many
+
+
 
 
 # ------------------------------------------------------------------ session
@@ -71,7 +83,7 @@ class ProjectSession:
                  compat_mod=None, catalog_mod=None):
         self.path = Path(path)
         if not self.path.is_file():
-            raise ProjectError(f"File not found: {self.path}")
+            raise ProjectError(f"Файл не найден: {self.path}")
         # Needed to classify setting keys by scope (process / filament /
         # machine) and to read the slicer's preset library.
         self.slicer_exe = slicer_exe
@@ -102,7 +114,7 @@ class ProjectSession:
         try:
             self.entries = engine.load_entries(self.path)
         except Exception as e:
-            raise ProjectError(f"Could not read the file as a 3MF archive: {e}")
+            raise ProjectError(f"Не удалось прочитать файл как архив 3MF: {e}")
         # Parsed meshes, per object id (see object_shape). Reset on
         # every (re)load so a reloaded file is re-read honestly.
         self._shape_cache = {}
@@ -114,10 +126,10 @@ class ProjectSession:
                       engine.PROJECT_SETTINGS_ENTRY):
             if entry not in self.entries:
                 raise ProjectError(
-                    "This file is missing "
-                    f"{entry}, so it is not a saved Bambu Studio project. "
-                    "Open the model in Bambu Studio, save the project once "
-                    "(Ctrl+Shift+S), and try again."
+                    "В файле отсутствует элемент "
+                    f"{entry}; это не сохранённый проект Bambu Studio. "
+                    "Откройте модель в Bambu Studio, один раз сохраните проект "
+                    "(Ctrl+Shift+S) и повторите попытку."
                 )
 
         try:
@@ -126,21 +138,21 @@ class ProjectSession:
                 engine.MODEL_SETTINGS_ENTRY].decode("utf-8")
         except UnicodeDecodeError as e:
             raise ProjectError(
-                "A text entry inside this project is damaged (not valid "
-                f"UTF-8: {e}). Open the model in Bambu Studio and save "
-                "the project again to get a clean file."
+                "Текстовая часть проекта повреждена или содержит неверную кодировку "
+                f"UTF-8: {e}. Откройте модель в Bambu Studio и сохраните "
+                "проект заново."
             )
         try:
             self.settings = json.loads(
                 self.entries[engine.PROJECT_SETTINGS_ENTRY]
             )
         except ValueError as e:
-            raise ProjectError(f"project_settings.config is not valid JSON: {e}")
+            raise ProjectError(f"Файл project_settings.config содержит некорректные данные JSON: {e}")
         if not isinstance(self.settings, dict):
             raise ProjectError(
-                "project_settings.config does not hold a settings object, "
-                "so this is not a normal Bambu Studio project. Save the "
-                "project from Bambu Studio once and try again."
+                "Файл project_settings.config не содержит набора настроек. "
+                "Это не обычный проект Bambu Studio. Откройте его в "
+                "Bambu Studio, сохраните и повторите попытку."
             )
         # Remember what was read, so is_stale() can tell when something
         # else (usually Bambu Studio) rewrites the file behind our back.
@@ -165,7 +177,7 @@ class ProjectSession:
         notes = []
         m = re.search(r'<metadata name="Application">([^<]*)</metadata>',
                       self.model_xml)
-        self.application = m.group(1) if m else "(unknown application)"
+        self.application = m.group(1) if m else "(неизвестная программа)"
         # OrcaSlicer stamps a Bambu-compatible Application string and
         # its own version in a separate metadata line; the latter is
         # the truth about which program wrote the file.
@@ -178,55 +190,59 @@ class ProjectSession:
         # caution, never a refusal - actual breakage fails loudly via
         # the structural checks regardless of what the version claims.
         caution = self._compat.unverified_note(self.application,
-                                               "This project")
+                                               "Этот проект")
         if caution:
-            notes.append("Project note: " + caution)
+            notes.append("Примечание проекта: " + caution)
 
         # The preset library moving or vanishing is how a slicer update
         # (or a wrong slicer path) most often shows itself.
         if (self.slicer_exe
                 and self._profiles.library_root(self.slicer_exe) is None):
             notes.append(
-                "Project note: the slicer's preset library was not found "
-                "next to the slicer program, so preset switching is "
-                "unavailable. Check the slicer path in Settings - a "
-                "slicer update may have moved things.")
+                "Примечание проекта: библиотека профилей слайсера не найдена "
+                "рядом с программой. Переключение профилей недоступно. "
+                "Проверьте путь к слайсеру в настройках: после обновления "
+                "слайсера расположение файлов могло измениться.")
 
         nplates = len(self.plates())
         if nplates > 1 and not self.plate_grid()["reliable"]:
             notes.append(
-                f"Project note: this project has {nplates} build "
-                "plates, but their layout could not be read reliably - "
-                "positions are shown in raw coordinates and moving "
-                "objects between plates is disabled for this project.")
+                "Примечание проекта: в проекте "
+                f"{nplates} {_ru_count(nplates, 'печатный стол', 'печатных стола', 'печатных столов')}, "
+                "но их расположение не удалось надёжно прочитать. "
+                "Положения объектов показаны в исходных координатах, "
+                "а перемещение объектов между столами отключено.")
 
         items = list(engine.find_items(self.model_xml))
         malformed = sum(1 for _id, nums in items if len(nums) < 12)
         if malformed:
             notes.append(
-                f"Project note: {malformed} object position(s) could not "
-                "be read and will not appear on the Placement tab.")
+                f"Примечание проекта: не удалось прочитать положение "
+                f"объектов: {malformed}. Они не будут показаны на вкладке "
+                "«Расположение».")
         if not items:
             notes.append(
-                "Project note: no printable objects were found in this "
-                "project - the Placement and per-object filament "
-                "controls will be empty. Import a model in Bambu Studio "
-                "and save again if that is unexpected.")
+                "Примечание проекта: в проекте не найдены объекты для печати. "
+                "На вкладке «Расположение» и в настройках филамента "
+                "для отдельных объектов не будет элементов управления. "
+                "Если это неожиданно, импортируйте модель в слайсер и "
+                "сохраните проект ещё раз.")
 
         printer = self.settings.get("printer_settings_id")
         if not printer:
             notes.append(
-                "Project note: the project does not name its printer, "
-                "so preset lists cannot be filtered to your machine.")
+                "Примечание проекта: в проекте не указан принтер, поэтому "
+                "списки профилей нельзя отфильтровать по вашей модели.")
 
         # Dual-nozzle machines need the filament map metadata; a single-
         # nozzle project legitimately has none, so only they warn.
         if (printer and any(t in printer for t in ("H2C", "H2D"))
                 and not self.filament_map()[1]):
             notes.append(
-                "Project note: this dual-nozzle project has no "
-                "filament-to-nozzle map yet. Saving a mapping from the "
-                "Filaments tab will create it.")
+                "Примечание проекта: для этого проекта с двумя соплами "
+                "ещё не задано соответствие филаментов соплам. "
+                "Откройте вкладку «Филаменты», задайте соответствие "
+                "и сохраните изменения.")
 
         # Studio leaves the changed-settings list out entirely when no
         # setting differs from the presets (2.8 and 2.9 alike - the
@@ -235,33 +251,29 @@ class ProjectSession:
         bookkeeping = self.settings.get("different_settings_to_system")
         if bookkeeping is not None and not isinstance(bookkeeping, list):
             notes.append(
-                "Project note: the file's changed-settings bookkeeping "
-                "is unreadable; AccessSlice will rebuild it on the first "
-                "save.")
+                "Примечание проекта: список изменённых относительно профилей "
+                "параметров не удалось прочитать. AccessSlice восстановит "
+                "его при первом сохранении.")
 
         unplaced = self.unplaced_objects()
         if unplaced:
             names = {o["id"]: o["name"] for o in self.objects()}
             notes.append(
-                "Project note: "
+                "Примечание проекта: объекты "
                 + ", ".join(names.get(i, i) for i in unplaced)
-                + (" is" if len(unplaced) == 1 else " are")
-                + " not listed on any plate in the file, so the slicer "
-                "finds nothing to slice there and moving or copying is "
-                "refused. Press Put the objects on their plates on the "
-                "Placement tab - nothing moves, the file just records "
-                "the plate.")
+                + " не указаны ни на одном печатном столе. Слайсер не "
+                "сможет их нарезать, а перемещение и копирование "
+                "недоступны. На вкладке «Расположение» нажмите "
+                "«Разместить объекты на столах»: геометрия не изменится, "
+                "в файл будет записана только принадлежность к столу.")
 
         empty = self.empty_plates()
         if empty:
             notes.append(
-                "Project note: "
-                + (f"plate {empty[0]} has" if len(empty) == 1 else
-                   "plates " + ", ".join(empty) + " have")
-                + " nothing on " + ("it" if len(empty) == 1 else "them")
-                + ". Remove the empty plates on the Placement tab "
-                "before sending, or the slicer's send can land on an "
-                "empty plate.")
+                "Примечание проекта: пустые печатные столы: "
+                + ", ".join(empty) + ". Перед отправкой удалите их "
+                "на вкладке «Расположение», иначе задание может быть "
+                "отправлено на пустой стол.")
 
         # The Filaments tab writes whole per-filament blocks; a list
         # whose length does not divide among the filaments would be
@@ -272,9 +284,10 @@ class ProjectSession:
                and len(self.settings[key]) % n]
         if odd:
             notes.append(
-                "Project note: these per-filament settings have an "
-                "unexpected number of values and can only be edited "
-                "slot by slot on their own pages: " + ", ".join(odd) + ".")
+                "Примечание проекта: у следующих параметров филамента "
+                "неожиданное количество значений. Их можно изменить "
+                "только по отдельным слотам на соответствующих страницах: "
+                + ", ".join(odd) + ".")
 
         self.structure_notes = notes
 
@@ -300,7 +313,7 @@ class ProjectSession:
                 continue  # unreadable transform; announced at load time
             result.append({
                 "id": objectid,
-                "name": names.get(objectid, "(unnamed object)"),
+                "name": names.get(objectid, "(объект без названия)"),
                 "x": nums[9], "y": nums[10], "z": nums[11],
                 "extruder": extruders.get(objectid),
             })
@@ -356,7 +369,7 @@ class ProjectSession:
         """
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         name = objs[objectid]["name"]
         current = self.object_overrides(objectid)
 
@@ -370,9 +383,9 @@ class ProjectSession:
             if key in current:
                 change = {"kind": "object_setting", "objectid": objectid,
                           "key": key, "old": current[key], "new": None,
-                          "label": f"Remove the "
-                          f"{self.catalog.label_for(key)} override "
-                                   f"from {name}"}
+                          "label": f"Удалить переопределение параметра "
+                          f"«{self.catalog.label_for(key)}» для объекта "
+                          f"{name}"}
             elif key in self.effective_object_overrides(objectid):
                 # Only staged, never saved: dropping the staged change
                 # IS the removal.
@@ -385,12 +398,12 @@ class ProjectSession:
             new_value = str(new_value)
             if key not in self.settings and key not in current:
                 raise ProjectError(
-                    f"No setting named {key} exists in this project, so "
-                    "it cannot be overridden per object.")
+                    f"В проекте нет параметра {key}, поэтому нельзя "
+                    "задать для него отдельное значение объекта.")
             if isinstance(self.settings.get(key), list):
                 raise ProjectError(
-                    f"{key} is a per-filament list setting and cannot "
-                    "be overridden per object.")
+                    f"Параметр «{key}» задаётся отдельно для каждого филамента "
+                    "и не может переопределяться для отдельного объекта.")
             old = current.get(key)
             if new_value == old:
                 drop_staged()
@@ -525,17 +538,16 @@ class ProjectSession:
         """
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         plate_ids = [p["id"] for p in self.plates()]
         if target_plate_id not in plate_ids:
-            raise ProjectError(f"No plate {target_plate_id} in this "
-                               "project.")
+            raise ProjectError(f"В этом проекте нет печатного стола {target_plate_id}.")
         current = self.plate_of_object(objectid)
         if current is None:
             raise ProjectError(
-                f"{objs[objectid]['name']} has no plate membership entry "
-                "in the file. Press Put the objects on their plates on the "
-                "Placement tab first.")
+                f"Для объекта «{objs[objectid]['name']}» в файле не указано, на каком столе он находится. "
+                "Нажмите «Разместить объекты на печатных столах» на вкладке "
+                "«Расположение»." )
         if current == target_plate_id:
             self.pending = [c for c in self.pending
                             if not (c["kind"] == "replate"
@@ -543,15 +555,15 @@ class ProjectSession:
             return False
         if self.plate_origin(target_plate_id) is None:
             raise ProjectError(
-                "The plate layout of this project could not be read "
-                "reliably, so moving between plates is disabled for it.")
+                "Не удалось надёжно прочитать расположение печатных столов в этом проекте. "
+                "Перемещение объектов между столами недоступно.")
         self._replace_pending(
             lambda c: c["kind"] == "replate" and c["objectid"] == objectid,
             {"kind": "replate", "objectid": objectid,
-             "old": f"plate {current or 'unknown'}",
-             "new": f"plate {target_plate_id}",
+             "old": f"стол {current or 'неизвестен'}",
+             "new": f"стол {target_plate_id}",
              "target": target_plate_id,
-             "label": f"Plate of {objs[objectid]['name']}"})
+             "label": f"Печатный стол объекта {objs[objectid]['name']}"})
         return True
 
     def filament_map(self, plate_id=None):
@@ -601,7 +613,7 @@ class ProjectSession:
         for i in range(count):
             label = ids[i] if i < len(ids) else ""
             ftype = types[i] if i < len(types) else ""
-            names.append(label or ftype or f"Filament {i + 1}")
+            names.append(label or ftype or f"Филамент {i + 1}")
         return names
 
     def plate_size(self):
@@ -619,30 +631,44 @@ class ProjectSession:
         """Plain-language facts for the editor header, one per line."""
         lines = []
         objs = self.objects()
-        plural = "s" if len(objs) != 1 else ""
-        lines.append(f"{len(objs)} object{plural}: "
+        lines.append(f"Объектов: {len(objs)}. "
                      + ", ".join(o["name"] for o in objs))
         printer = self.settings.get("printer_settings_id")
         staged = self.staged_preset("machine")
         if staged and staged != printer:
-            lines.append(f"Printer: {staged} (staged, not saved)")
+            lines.append(f"Принтер: {staged} (изменение ещё не сохранено)")
         elif printer:
-            lines.append(f"Printer: {printer}")
+            lines.append(f"Принтер: {printer}")
         profile = self.settings.get("print_settings_id")
         staged = self.staged_preset("process")
         if staged and staged != profile:
-            lines.append(f"Print profile: {staged} (staged, not saved)")
+            lines.append(f"Профиль печати: {staged} (изменение ещё не сохранено)")
         elif profile:
-            lines.append(f"Print profile: {profile}")
+            lines.append(f"Профиль печати: {profile}")
         bed = self.settings.get("curr_bed_type")
         if bed:
-            lines.append(f"Build plate: {bed}")
+            bed_names = {
+                "Textured PEI Plate": "Текстурированный PEI-стол",
+                "High Temp Plate": "Гладкий высокотемпературный PEI-стол",
+                "Supertack Plate": "Холодный стол SuperTack",
+                "Cool Plate": "Холодный стол",
+                "Engineering Plate": "Инженерный стол",
+                "Textured Cool Plate": "Текстурированный холодный стол",
+                "Epoxy Resin Plate": "Стол из эпоксидной смолы",
+            }
+            lines.append(f"Печатный стол: {bed_names.get(bed, bed)}")
         nplates = len(self.plates())
         if nplates > 1:
-            lines.append(f"{nplates} build plates - see Placement")
+            lines.append(f"Печатных столов: {nplates}. Подробности — на вкладке «Расположение».")
         mode, fmap = self.filament_map()
         if fmap:
-            lines.append(f"Filament to nozzle mapping mode: {mode}")
+            mode_names = {
+                "Auto": "Автоматический",
+                "Manual": "Ручной",
+                "Auto For Flush": "Автоматический с учётом продувки",
+            }
+            lines.append("Режим назначения филамента соплам: "
+                         + mode_names.get(mode, mode))
         return lines
 
     # -------------------------------------------------------------- staging
@@ -657,19 +683,19 @@ class ProjectSession:
         """Stage one project_settings value. Lists come in as lists of str."""
         if key not in self.settings:
             raise ProjectError(
-                f"No setting named {key} exists in this project. AccessSlice "
-                "never invents new keys, because the slicer would ignore or "
-                "reject them."
+                f"В проекте нет параметра «{key}». AccessSlice "
+                "не создаёт новые параметры: слайсер может проигнорировать или "
+                "отклонить их."
             )
         old = self.settings[key]
         if isinstance(old, list):
             if not isinstance(new_value, list):
-                raise ProjectError(f"{key} is a per-filament list setting.")
+                raise ProjectError(f"Параметр «{key}» должен содержать отдельное значение для каждого филамента.")
             new = [str(v) for v in new_value]
             if len(new) != len(old):
                 raise ProjectError(
-                    f"{key} needs exactly {len(old)} values (one per "
-                    f"filament slot); got {len(new)}."
+                    f"Для параметра «{key}» требуется ровно {len(old)} значений (по одному на "
+                    f"каждый слот филамента); получено: {len(new)}."
                 )
         else:
             new = str(new_value)
@@ -681,7 +707,7 @@ class ProjectSession:
         self._replace_pending(
             lambda c: c["kind"] == "setting" and c["key"] == key,
             {"kind": "setting", "key": key, "old": old, "new": new,
-             "label": f"Setting {key}"},
+             "label": f"Параметр {key}"},
         )
         return True
 
@@ -725,9 +751,9 @@ class ProjectSession:
         parts = []
         for i, block in enumerate(self._per_filament(temps)):
             used = [t for t in block if t.strip() not in ("", "0")]
-            parts.append(f"filament {i + 1}: "
-                         + (f"{used[0]} degrees C" if used
-                            else "not suitable"))
+            parts.append(f"филамент {i + 1}: "
+                         + (f"{used[0]} °C" if used
+                            else "не подходит"))
         return "; ".join(parts)
 
     def stage_bed_type(self, value):
@@ -737,12 +763,12 @@ class ProjectSession:
         choices = {v: (w, t) for v, w, t in self.bed_type_choices()}
         if value not in choices:
             raise ProjectError(
-                "That build plate type is not offered for this project.")
+                "Этот тип печатного стола недоступен для данного проекта.")
         staged = self.stage_setting(self.BED_TYPE_KEY, value)
         words, temps = choices[value]
         for c in self.pending:
             if c["kind"] == "setting" and c["key"] == self.BED_TYPE_KEY:
-                c["label"] = "Build plate type"
+                c["label"] = "Тип печатного стола"
         used = set()
         for o in self.effective_objects():
             try:
@@ -756,10 +782,10 @@ class ProjectSession:
         note = ""
         if unusable:
             which = " and ".join(unusable)
-            note = (f"Filament {which} has no bed temperature for the "
-                    f"{words}, so the slicer will refuse to slice "
-                    "objects that use it on this plate. Choose another "
-                    "plate type, or another filament.")
+            note = (f"Для филамента {which} не задана температура стола типа "
+                    f"{words}. Слайсер не сможет нарезать объекты, "
+                    "которые используют этот филамент на данном столе. "
+                    "Выберите другой тип стола или другой филамент.")
         return staged, note
 
     # ------------------------------------ pauses and filament changes
@@ -832,8 +858,8 @@ class ProjectSession:
         for o in self._plate_members(str(plate_id)):
             size = self.object_size(o["id"])
             if size is None:
-                notes.append(f"The shape of {o['name']} could not be read, "
-                             "so its layers are not counted here.")
+                notes.append(f"Не удалось прочитать форму объекта {o['name']}, "
+                             "поэтому его слои здесь не учитываются.")
                 continue
             own = self.effective_object_overrides(o["id"]).get(
                 "layer_height")
@@ -850,10 +876,11 @@ class ProjectSession:
         if any(name in self.entries for name in (
                 "Metadata/layer_heights_profile.txt",
                 "Metadata/layer_config_ranges.xml")):
-            notes.append("This project has variable layer heights or "
-                         "height ranges, so the layer numbers here are "
-                         "estimates. The slicer puts each event at the "
-                         "first layer that starts at the height or above.")
+            notes.append("В проекте используются переменная высота слоёв "
+                         "или диапазоны высот, поэтому номера слоёв "
+                         "здесь приблизительные. Слайсер размещает событие "
+                         "на первом слое, который начинается на указанной "
+                         "высоте или выше.")
         return {"tops": layer_events.merge_tops(lists), "objects": objs,
                 "notes": notes}
 
@@ -920,40 +947,39 @@ class ProjectSession:
         replaces an older one, as in the slicer's slider."""
         pid = str(plate_id)
         if pid not in {p["id"] for p in self.plates()}:
-            raise ProjectError(f"No plate {pid} in this project.")
+            raise ProjectError(f"В этом проекте нет стола {pid}.")
         try:
             height = float(str(height).replace("mm", "").strip())
         except (TypeError, ValueError):
-            raise ProjectError("The height must be a number of "
-                               "millimetres, such as 10 or 10.4.")
+            raise ProjectError("Высота должна быть указана числом в миллиметрах, например 10 или 10,4.")
         if not math.isfinite(height) or height <= 0:
-            raise ProjectError("The height must be more than 0 mm.")
+            raise ProjectError("Высота должна быть больше 0 мм.")
         layers = self.plate_layers(pid)
         tops = layers["tops"]
         if not tops:
-            raise ProjectError(f"Plate {pid} has no object to print, so "
-                               "there are no layers to pause at.")
+            raise ProjectError(f"На столе {pid} нет объектов для печати, "
+                               "поэтому нельзя выбрать слой для паузы.")
         before, after = layer_events.layer_after(tops, height)
         if before < 0:
             raise ProjectError(
-                f"{height:g} mm is below the end of the first layer "
-                f"({tops[0]:.2f} mm). Pause after the first layer at the "
-                "earliest.")
+                f"Высота {height:g} мм находится ниже верхней границы "
+                f"первого слоя ({tops[0]:.2f} мм). Самая ранняя пауза "
+                "возможна после первого слоя.")
         if after >= len(tops):
             raise ProjectError(
-                f"The tallest object on plate {pid} ends at "
-                f"{tops[-1]:.2f} mm, so nothing is printed after "
-                f"{height:g} mm. Choose a lower height.")
+                f"Самый высокий объект на столе {pid} заканчивается на "
+                f"высоте {tops[-1]:.2f} мм, поэтому после высоты "
+                f"{height:g} мм печатать уже нечего. Выберите меньшую высоту.")
         top_z = tops[after]
         if what == "pause":
             code = str(self.effective_setting(self.PAUSE_GCODE_KEY)
                        or "").strip()
             if not code:
                 raise ProjectError(
-                    "This printer's profile has no pause G-code "
-                    f"({self.PAUSE_GCODE_KEY} is empty), so the slicer "
-                    "would not stop the printer. A pause cannot be "
-                    "added for this printer.")
+                    "В профиле этого принтера не задан G-код паузы "
+                    f"(параметр {self.PAUSE_GCODE_KEY} пуст), поэтому "
+                    "слайсер не сможет остановить принтер. Нельзя "
+                    "добавить паузу для этого принтера.")
             event = {"top_z": top_z, "type": layer_events.PAUSE,
                      "extruder": self._filament_at(pid, tops[before],
                                                    layers),
@@ -962,38 +988,37 @@ class ProjectSession:
             n = self.filament_count()
             if n < 2:
                 raise ProjectError(
-                    "This project has only one filament, so there is "
-                    "no other filament to change to. Add a filament in "
-                    "the slicer first (or pause instead and swap the "
-                    "filament by hand).")
+                    "В проекте только один филамент, поэтому переключаться "
+                    "не на что. Сначала добавьте филамент в слайсере "
+                    "или вместо смены филамента добавьте паузу и замените "
+                    "его вручную.")
             if len(self.plate_filaments(pid)) > 1:
                 raise ProjectError(
-                    f"The objects on plate {pid} already print with "
-                    "more than one filament. The slicer only changes "
-                    "filament at a height on a plate printed with one "
-                    "filament (it silently drops the change otherwise). "
-                    "A pause still works.")
+                    f"На столе {pid} объекты уже печатаются несколькими "
+                    "филаментами. Слайсер поддерживает смену филамента "
+                    "на заданной высоте только для стола, на котором "
+                    "используется один филамент. В противном случае он "
+                    "молча пропускает смену. Пауза при этом сработает.")
             try:
                 filament = int(filament)
             except (TypeError, ValueError):
-                raise ProjectError("Choose the filament to change to.")
+                raise ProjectError("Выберите филамент для замены.")
             if not 1 <= filament <= n:
                 raise ProjectError(
-                    f"There is no filament {filament}; this project has "
-                    f"{n}.")
+                    f"Филамент {filament} не существует. Всего филаментов в проекте: {n}.")
             others = [e for e in self.layer_events(pid)
                       if abs(e["top_z"] - top_z) > 1e-3]
             current = self._filament_at(pid, tops[before], layers, others)
             if filament == current:
                 raise ProjectError(
-                    f"Up to {tops[before]:.2f} mm plate {pid} already "
-                    f"prints with {self._filament_words(filament)}. "
-                    "Choose another filament.")
+                    f"До высоты {tops[before]:.2f} мм стол {pid} уже "
+                    f"печатает с филаментом {self._filament_words(filament)}. "
+                    "Выберите другой филамент.")
             event = {"top_z": top_z, "type": layer_events.TOOL_CHANGE,
                      "extruder": filament,
                      "gcode": layer_events.TOOL_CHANGE_CODE}
         else:
-            raise ProjectError(f"Unknown layer event {what!r}.")
+            raise ProjectError(f"Неизвестное событие слоя: {what!r}.")
         old = next((e for e in self.layer_events(pid)
                     if abs(e["top_z"] - top_z) < 1e-3), None)
         words = self._event_title(event, tops)
@@ -1003,9 +1028,9 @@ class ProjectSession:
             {"kind": "layer_event", "action": "add", "plate": pid,
              "top_z": top_z, "event": event,
              "old": (self._event_title(old, tops) if old
-                     else "nothing at this layer"),
+                     else "на этом слое ничего нет"),
              "new": words,
-             "label": f"Plate {pid}: {words}"})
+             "label": f"Стол {pid}: {words}"})
         return self.describe_layer_event(pid, event)
 
     def stage_layer_event_removal(self, plate_id, top_z):
@@ -1015,12 +1040,12 @@ class ProjectSession:
         try:
             top_z = float(top_z)
         except (TypeError, ValueError):
-            raise ProjectError("Unknown event.")
+            raise ProjectError("Неизвестное событие.")
         event = next((e for e in self.layer_events(pid)
                       if abs(e["top_z"] - top_z) < 1e-3), None)
         if event is None:
-            raise ProjectError("That pause or filament change is no "
-                               "longer there.")
+            raise ProjectError("Эту паузу или смену филамента больше нельзя удалить "
+                               "в указанном месте.")
         tops = self.plate_layers(pid)["tops"]
         title = self._event_title(event, tops)
         self.pending = [c for c in self.pending
@@ -1032,8 +1057,8 @@ class ProjectSession:
             self._replace_pending(
                 lambda c: False,
                 {"kind": "layer_event", "action": "remove", "plate": pid,
-                 "top_z": top_z, "old": title, "new": "removed",
-                 "label": f"Plate {pid}: remove {title}"})
+                 "top_z": top_z, "old": title, "new": "удалено",
+                 "label": f"Стол {pid}: удалить {title}"})
         return title
 
     def _event_title(self, event, tops):
@@ -1041,12 +1066,12 @@ class ProjectSession:
         what = layer_events.TYPE_WORDS.get(event["type"], "event")
         if event["type"] in (layer_events.TOOL_CHANGE,
                              layer_events.COLOR_CHANGE):
-            what += " to " + self._filament_words(event["extruder"])
+            what += ": " + self._filament_words(event["extruder"])
         after = self._event_index(event["top_z"], tops)
         if tops and after > 0:
-            return (f"{what} after layer {after} of {len(tops)} "
-                    f"({tops[after - 1]:.2f} mm)")
-        return f"{what} at {event['top_z']:.2f} mm"
+            return (f"{what} после слоя {after} из {len(tops)} "
+                    f"({tops[after - 1]:.2f} мм)")
+        return f"{what} на высоте {event['top_z']:.2f} мм"
 
     @staticmethod
     def _event_index(top_z, tops):
@@ -1073,23 +1098,24 @@ class ProjectSession:
         kind = event["type"]
         if kind == layer_events.PAUSE:
             lines.append(
-                f"The printer pauses after layer {after} of {len(tops)}, "
-                f"which ends at {below:.2f} mm. After you resume it "
-                f"prints layer {after + 1}, from {below:.2f} to "
-                f"{next_top:.2f} mm.")
+                f"Принтер остановится после слоя {after} из {len(tops)}, "
+                f"который заканчивается на высоте {below:.2f} мм. "
+                f"После продолжения печати начнётся слой {after + 1}: "
+                f"от {below:.2f} до {next_top:.2f} мм.")
         elif kind in (layer_events.TOOL_CHANGE,
                       layer_events.COLOR_CHANGE):
             others = [e for e in self.layer_events(pid)
                       if abs(e["top_z"] - top_z) > 1e-3]
             was = self._filament_at(pid, below, layers, others)
             lines.append(
-                f"Layers 1 to {after} (up to {below:.2f} mm) print with "
-                f"{self._filament_words(was)}; from layer {after + 1} "
-                f"({below:.2f} mm) up, the plate prints with "
+                f"Слои с 1 по {after} (до высоты {below:.2f} мм) "
+                f"печатаются филаментом {self._filament_words(was)}. "
+                f"Начиная со слоя {after + 1} (с высоты {below:.2f} мм), "
+                f"стол будет печататься филаментом "
                 f"{self._filament_words(event['extruder'])}.")
         else:
-            lines.append(f"A {layer_events.TYPE_WORDS.get(kind, 'event')} "
-                         f"runs after layer {after} ({below:.2f} mm).")
+            lines.append(f"Событие «{layer_events.TYPE_WORDS.get(kind, 'событие')}» "
+                         f"выполняется после слоя {after} ({below:.2f} мм).")
         done, going = [], []
         for o in layers["objects"]:
             if o["height"] <= below + 1e-3:
@@ -1097,15 +1123,16 @@ class ProjectSession:
             else:
                 going.append(o)
         if done:
-            lines.append("Already finished before it: "
+            lines.append("До этого момента уже завершены: "
                          + "; ".join(done) + ".")
         for o in going:
             left = o["height"] - below
-            text = (f"{o['name']} is printed up to {below:.2f} of its "
-                    f"{o['height']:.2f} mm; {left:.2f} mm remain above.")
+            text = (f"Объект {o['name']} будет напечатан до высоты "
+                    f"{below:.2f} мм из {o['height']:.2f} мм; "
+                    f"выше останется {left:.2f} мм.")
             covered = self._covered_at(o, below, next_top, tops)
             if covered:
-                text += " At this height " + covered + "."
+                text += " На этой высоте " + covered
             lines.append(text)
         lines.extend(layers["notes"])
         return lines
@@ -1122,7 +1149,7 @@ class ProjectSession:
         cut_above = layer_events.section(verts, tris, z_above)
         words = layer_events.covered_words(cut_below, cut_above)
         if words and not (cut_below[2] and cut_above[2]):
-            words += " (the mesh has gaps, so this is a rough reading)"
+            words += " (в сетке модели есть разрывы, поэтому результат приблизительный)"
         return words
 
     def covered_heights(self, plate_id):
@@ -1180,7 +1207,7 @@ class ProjectSession:
         """Stage a new centre position (mm) for one object."""
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         o = objs[objectid]
         if abs(o["x"] - x) < 1e-6 and abs(o["y"] - y) < 1e-6:
             self.pending = [c for c in self.pending
@@ -1191,7 +1218,7 @@ class ProjectSession:
             lambda c: c["kind"] == "move" and c["objectid"] == objectid,
             {"kind": "move", "objectid": objectid,
              "old": (o["x"], o["y"]), "new": (x, y),
-             "label": f"Position of {o['name']}"},
+             "label": f"Положение объекта {o['name']}"},
         )
         return True
 
@@ -1291,9 +1318,8 @@ class ProjectSession:
             size = self.plate_size()
             if origin is None or not size:
                 raise ProjectError(
-                    "The plate layout of this project could not be read "
-                    "reliably, so moving between plates is disabled for "
-                    "it.")
+                    "Не удалось надёжно определить расположение печатных столов в этом "
+                    "проекте, поэтому перемещение объектов между столами недоступно.")
             nums[9] = origin[0] + size[0] / 2
             nums[10] = origin[1] + size[1] / 2
         elif kind == "replate_new":
@@ -1301,8 +1327,8 @@ class ProjectSession:
             size = self.plate_size()
             if origin is None or not size:
                 raise ProjectError(
-                    "The plate layout of this project could not be read "
-                    "reliably, so a new plate cannot be placed for it.")
+                    "Не удалось надёжно определить расположение печатных столов в этом "
+                    "проекте, поэтому добавить новый стол нельзя.")
             local = change.get("local") or (size[0] / 2, size[1] / 2)
             nums[9] = origin[0] + local[0]
             nums[10] = origin[1] + local[1]
@@ -1343,27 +1369,27 @@ class ProjectSession:
         newly staged rotation replaces a previously staged one."""
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         try:
             degrees = float(degrees)
         except (TypeError, ValueError):
             raise ProjectError(
-                f"The rotation for {objs[objectid]['name']} must be a "
-                "number of degrees.")
+                f"Поворот объекта «{objs[objectid]['name']}» должен задаваться "
+                "числом градусов.")
         if abs(degrees) < 1e-9 or abs(degrees) % 360 < 1e-9:
             # 0 is the field's untouched default, so it must never drop
             # an already staged rotation - discard on the review page
             # is the way to cancel one.
             return False
         facts = self.object_transform_facts(objectid)
-        old = (f"{facts['z_rotation_degrees']:.1f} degrees"
+        old = (f"{facts['z_rotation_degrees']:.1f}°"
                if facts and facts["z_rotation_degrees"] is not None
-               else "as placed")
+               else "исходное положение")
         self._replace_pending(
             lambda c: c["kind"] == "rotate" and c["objectid"] == objectid,
             {"kind": "rotate", "objectid": objectid, "degrees": degrees,
-             "old": old, "new": f"{degrees:g} degrees further",
-             "label": f"Rotation of {objs[objectid]['name']}"})
+             "old": old, "new": f"дополнительно на {degrees:g}°",
+             "label": f"Поворот объекта {objs[objectid]['name']}"})
         return True
 
     def stage_scale(self, objectid, target_percent):
@@ -1372,22 +1398,22 @@ class ProjectSession:
         show and accept the size."""
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         try:
             target = float(target_percent)
         except (TypeError, ValueError):
             raise ProjectError(
-                f"The size for {objs[objectid]['name']} must be a "
-                "number of percent (100 is the original size).")
+                f"Размер объекта «{objs[objectid]['name']}» должен задаваться "
+                "числом процентов (100 — исходный размер).")
         if target <= 0:
             raise ProjectError(
-                f"The size for {objs[objectid]['name']} must be a "
-                "positive percentage.")
+                f"Размер объекта «{objs[objectid]['name']}» должен задаваться "
+                "положительным числом процентов.")
         facts = self.object_transform_facts(objectid)
         if not facts or facts["scale_percent"] <= 0:
             raise ProjectError(
-                f"The current size of {objs[objectid]['name']} could "
-                "not be read, so it cannot be scaled here.")
+                f"Не удалось определить текущий размер объекта «{objs[objectid]['name']}», "
+                "поэтому здесь нельзя изменить его масштаб.")
         current = facts["scale_percent"]
         if abs(target - current) < 0.05:
             self.pending = [c for c in self.pending
@@ -1414,15 +1440,15 @@ class ProjectSession:
             {"kind": "scale", "objectid": objectid,
              "factor": factor, "new_z": new_z,
              "old": f"{current:.1f}%", "new": f"{target:g}%",
-             "label": f"Size of {objs[objectid]['name']}"})
+             "label": f"Размер объекта {objs[objectid]['name']}"})
         return True
 
     # The plate axes a person can tilt an object about, in the words
     # the Placement tab uses (positive = right-handed, as in the
     # slicers: X tips the top toward the front, Y toward the right).
     TILT_AXES = {
-        "x": "the X axis (left to right)",
-        "y": "the Y axis (front to back)",
+        "x": "ось X (слева направо)",
+        "y": "ось Y (спереди назад)",
     }
 
     def _about_centre(self, objectid, q, skip):
@@ -1453,20 +1479,20 @@ class ProjectSession:
         replaces the earlier one. Asked for by a user who tilts parts
         45 degrees to print them with supports (2026-12)."""
         if axis not in self.TILT_AXES:
-            raise ProjectError(f"Unknown axis {axis!r}.")
+            raise ProjectError(f"Неизвестная ось: {axis!r}.")
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         name = objs[objectid]["name"]
         try:
             degrees = float(degrees)
         except (TypeError, ValueError):
             raise ProjectError(
-                f"The tilt of {name} around the {axis.upper()} axis must "
-                "be a number of degrees.")
+                f"Угол наклона объекта «{name}» вокруг оси {axis.upper()} "
+                "должен быть указан числом градусов.")
         if not math.isfinite(degrees):
             raise ProjectError(
-                f"The tilt of {name} must be a number of degrees.")
+                f"Угол наклона объекта «{name}» должен быть указан числом градусов.")
         if abs(degrees) < 1e-9 or abs(degrees) % 360 < 1e-9:
             # 0 is the field's untouched default (see stage_rotate).
             return False
@@ -1480,10 +1506,10 @@ class ProjectSession:
             {"kind": "tilt", "objectid": objectid, "axis": axis,
              "degrees": degrees, "q": q,
              "offset": offset or (0.0, 0.0, 0.0), "new_z": new_z,
-             "old": "as it lies now",
-             "new": (f"tilted {degrees:g} degrees around the "
-                     f"{axis.upper()} axis"),
-             "label": f"Tilt of {name} around the {axis.upper()} axis"})
+             "old": "текущее положение",
+             "new": (f"наклон на {degrees:g}° вокруг оси "
+                     f"{axis.upper()}"),
+             "label": f"Наклон объекта {name} вокруг оси {axis.upper()}"})
         return True
 
     def object_size(self, objectid, skip=None):
@@ -1507,7 +1533,7 @@ class ProjectSession:
         change only the height (2026-12)."""
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         name = objs[objectid]["name"]
         old = next((c for c in self.pending if c["kind"] == "stretch"
                     and c["objectid"] == objectid), None)
@@ -1518,9 +1544,9 @@ class ProjectSession:
         base = self.object_size(objectid, skip=no_stretch)
         if base is None:
             raise ProjectError(
-                f"The shape of {name} could not be read from the file, so "
-                "its size along one axis cannot be changed here. The size "
-                "in percent still works.")
+                f"Не удалось прочитать геометрию объекта «{name}» из файла, поэтому "
+                "здесь нельзя изменить его размер по одной оси. Изменение "
+                "размера в процентах по-прежнему доступно.")
         factors = []
         for i, (target, axis) in enumerate(zip(targets, "XYZ")):
             if target is None:
@@ -1530,15 +1556,15 @@ class ProjectSession:
                 target = float(target)
             except (TypeError, ValueError):
                 raise ProjectError(
-                    f"The {axis} size of {name} must be a number of "
-                    "millimetres (or a percentage such as 150%).")
+                    f"Размер объекта «{name}» по оси {axis} должен быть числом "
+                    "в миллиметрах или процентом, например 150 %.")
             if not math.isfinite(target) or target <= 0:
                 raise ProjectError(
-                    f"The {axis} size of {name} must be more than 0 mm.")
+                    f"Размер объекта «{name}» по оси {axis} должен быть больше 0 мм.")
             if base[i] < 1e-6:
                 raise ProjectError(
-                    f"{name} is flat along {axis}, so it cannot be "
-                    f"stretched along {axis}.")
+                    f"Объект «{name}» не имеет размера по оси {axis}, поэтому "
+                    f"растянуть его по этой оси нельзя.")
             factors.append(target / base[i])
         if all(abs(f - 1.0) < 1e-4 for f in factors):
             self.pending = [c for c in self.pending
@@ -1555,7 +1581,7 @@ class ProjectSession:
              "offset": offset or (0.0, 0.0, 0.0), "new_z": new_z,
              "old": "{:.2f} by {:.2f} by {:.2f} mm".format(*base),
              "new": "{:.2f} by {:.2f} by {:.2f} mm".format(*new_size),
-             "label": f"Size of {name} along X, Y and Z"})
+             "label": f"Размер объекта {name} по осям X, Y и Z"})
         return True
 
     # The sides a person can ask to have facing down (stage_orient's
@@ -1563,18 +1589,18 @@ class ProjectSession:
     # the plate's frame as the object lies NOW: front is toward the
     # front edge of the plate (Y 0), top is straight up.
     LAY_SIDES = {
-        "largest": "its largest flat side",
-        "top": "its current top - turns it upside down",
-        "front": "its current front",
-        "back": "its current back",
-        "left": "its current left side",
-        "right": "its current right side",
+        "largest": "самая большая плоская сторона",
+        "top": "верхняя сторона (перевернуть вверх дном)",
+        "front": "передняя сторона",
+        "back": "задняя сторона",
+        "left": "левая сторона",
+        "right": "правая сторона",
     }
     # How a staged turn reads on Review ("... facing the plate").
     SIDE_RESULT = {
-        "largest": "largest flat side", "top": "former top (upside down)",
-        "front": "former front", "back": "former back",
-        "left": "former left side", "right": "former right side",
+        "largest": "самая большая плоская сторона", "top": "бывшая верхняя сторона (вверх дном)",
+        "front": "бывшая передняя сторона", "back": "бывшая задняя сторона",
+        "left": "бывшая левая сторона", "right": "бывшая правая сторона",
     }
     _SIDE_VECTORS = {"top": (0.0, 0.0, 1.0), "front": (0.0, -1.0, 0.0),
                      "back": (0.0, 1.0, 0.0), "left": (-1.0, 0.0, 0.0),
@@ -1600,23 +1626,23 @@ class ProjectSession:
         flipped, 2026-11). "largest" is the biggest flat area with no
         overhang trade-off."""
         if side is not None and side not in self.LAY_SIDES:
-            raise ProjectError(f"Unknown side {side!r}.")
+            raise ProjectError(f"Неизвестная сторона: {side!r}.")
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         name = objs[objectid]["name"]
         shape = self.object_shape(objectid)
         if shape is None:
             raise ProjectError(
-                f"The shape of {name} could not be read from the "
-                "file, so it cannot be turned automatically.")
+                f"Не удалось прочитать геометрию объекта «{name}» из файла, "
+                "поэтому автоматически повернуть его нельзя.")
         # A re-run replaces the staged turn, so compute WITHOUT it.
         eff = self.effective_item_nums(
             objectid, skip=lambda c: c["kind"] == "orient")
         if eff is None:
             raise ProjectError(
-                f"The placement of {name} could not be read, so it "
-                "cannot be turned automatically.")
+                f"Не удалось определить расположение объекта «{name}», поэтому "
+                "автоматически повернуть его нельзя.")
         verts, tris = shape
         m, t = eff[0:9], eff[9:12]
         oriented = [geometry.rotate_point(m, v) for v in verts]
@@ -1630,8 +1656,8 @@ class ProjectSession:
         if down is None:
             bottom = geometry.bbox(oriented)[2] + t[2]
             if abs(bottom) > 0.05:
-                where = (f"{bottom:.1f} mm above the plate" if bottom > 0
-                         else f"{-bottom:.1f} mm into the plate")
+                where = (f"на {bottom:.1f} мм над столом" if bottom > 0
+                         else f"на {-bottom:.1f} мм ниже стола")
                 self._replace_pending(
                     lambda c: c["kind"] == "orient"
                     and c["objectid"] == objectid,
@@ -1639,8 +1665,8 @@ class ProjectSession:
                      "nums": list(m) + [t[0], t[1],
                                        t[2] - bottom],
                      "drop_only": True, "old": where,
-                     "new": "resting on the plate",
-                     "label": f"Height above the plate of {name}"})
+                     "new": "стоит на столе",
+                     "label": f"Высота объекта {name} над столом"})
                 return True
             self.pending = [c for c in self.pending
                             if not (c["kind"] == "orient"
@@ -1660,11 +1686,11 @@ class ProjectSession:
         self._replace_pending(
             lambda c: c["kind"] == "orient" and c["objectid"] == objectid,
             {"kind": "orient", "objectid": objectid, "nums": new_nums,
-             "old": "as it lies now",
-             "new": ("most printable side down" if side is None
-                     else self.SIDE_RESULT[side] + " facing the plate"),
+             "old": "текущее положение",
+             "new": ("наиболее подходящая для печати сторона обращена вниз" if side is None
+                     else self.SIDE_RESULT[side] + " обращена к столу"),
              "side": side,
-             "label": f"Lying direction of {name}"})
+             "label": f"Положение объекта {name}"})
         return True
 
     def orient_is_drop(self, objectid):
@@ -1683,8 +1709,8 @@ class ProjectSession:
         size = self.plate_size()
         if not size:
             raise ProjectError(
-                "The plate size of this printer profile could not be "
-                "read, so automatic arranging is unavailable.")
+                "Не удалось определить размер печатного стола из профиля принтера, "
+                "поэтому автоматическое размещение недоступно.")
         plates = self.plates()
         plate_of = {oid: p["id"] for p in plates
                     for oid in p["object_ids"]}
@@ -1699,9 +1725,8 @@ class ProjectSession:
             origin = self.plate_origin(plate_id)
             if origin is None:
                 raise ProjectError(
-                    "The plate layout of this project could not be read "
-                    "reliably, so automatic arranging is disabled for "
-                    "it.")
+                    "Не удалось надёжно определить расположение печатных столов в этом "
+                    "проекте, поэтому автоматическое размещение недоступно.")
             group = [o for o in objs if plate_of.get(o["id"]) == plate_id]
         else:
             # Single plate: every object, even one whose membership
@@ -1709,7 +1734,7 @@ class ProjectSession:
             origin = (0.0, 0.0)
             group = objs
         if not group:
-            raise ProjectError("There is nothing on this plate to "
+            raise ProjectError("На этом столе нет объектов для "
                                "arrange.")
         sizes, offsets, notes = [], [], []
         for o in group:
@@ -1727,21 +1752,22 @@ class ProjectSession:
             else:
                 sizes.append((50.0, 50.0))
                 offsets.append((0.0, 0.0))
-                notes.append(f"The shape of {o['name']} could not be "
-                             "read, so a 50 by 50 mm footprint was "
-                             "assumed for it.")
+                notes.append(f"Не удалось прочитать форму объекта «{o['name']}», "
+                             "поэтому для него условно принята площадь "
+                             "50 × 50 мм.")
         spots = geometry.arrange_rects(sizes, size[0], size[1],
                                        keepout=self._front_left_keepout())
         if spots is None:
             named = [(o["name"], s) for o, s in zip(group, sizes)]
             raise ProjectError(
-                f"The {len(group)} objects do not all fit on one plate "
-                f"with {geometry.ARRANGE_GAP_MM:g} mm of air between "
-                "them. " + self._size_sentence(named, size)
-                + (" Use the button that spills onto new plates, move "
-                   "some to another plate, or scale something down."
+                f"Все объекты ({len(group)}) не помещаются на один стол "
+                f"с зазором {geometry.ARRANGE_GAP_MM:g} мм между ними. "
+                + self._size_sentence(named, size)
+                + (" Используйте команду размещения с переносом на новые "
+                   "столы, переместите часть объектов на другой стол "
+                   "или уменьшите их масштаб."
                    if self.supports_plates else
-                   " Remove some, or scale something down."))
+                   " Удалите часть объектов или уменьшите их масштаб."))
         notes.extend(self.edge_notes(
             [(o["name"], s, spot) for o, s, spot in zip(group, sizes, spots)],
             size))
@@ -1752,11 +1778,12 @@ class ProjectSession:
                 staged += 1
         if self.settings.get("print_sequence") == "by object":
             notes.append(
-                "This project prints object by object; automatic "
-                "arranging leaves only "
-                f"{geometry.ARRANGE_GAP_MM:g} mm of air, which is not "
-                "enough for the printhead to pass finished objects - "
-                "check the layout in the slicer before printing.")
+                "В этом проекте объекты печатаются по очереди. При "
+                "автоматическом размещении остаётся зазор всего "
+                f"{geometry.ARRANGE_GAP_MM:g} мм — этого может быть "
+                "недостаточно для прохода печатающей головки над уже "
+                "готовыми объектами. Перед печатью проверьте размещение "
+                "в слайсере.")
         return staged, notes
 
 
@@ -1824,20 +1851,20 @@ class ProjectSession:
         local centre; None centres it. Returns the slot used."""
         if not self.supports_plates:
             raise ProjectError(
-                "This slicer has a single bed, so there is no other "
-                "plate to move to.")
+                "Этот слайсер поддерживает только один печатный стол. "
+                "Переместить объект на другой стол нельзя.")
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         if self.planned_layout() is None:
             raise ProjectError(
-                "The plate layout of this project could not be read "
-                "reliably, so plates cannot be added to it.")
+                "Не удалось надёжно определить расположение печатных столов в этом "
+                "проекте, поэтому добавить новые столы нельзя.")
         if self.plate_of_object(objectid) is None:
             raise ProjectError(
-                f"{objs[objectid]['name']} has no plate membership entry "
-                "in the file. Press Put the objects on their plates on the "
-                "Placement tab first.")
+                f"Для объекта «{objs[objectid]['name']}» в файле не указано, на каком столе он находится. "
+                "Нажмите «Разместить объекты на печатных столах» на вкладке "
+                "«Расположение»." )
         if slot is None:
             slot = self._new_slot()
         self.pending = [c for c in self.pending
@@ -1846,9 +1873,9 @@ class ProjectSession:
         self.pending.append({
             "kind": "replate_new", "objectid": objectid, "slot": slot,
             "local": local,
-            "old": f"plate {self.plate_of_object(objectid)}",
-            "new": "a new plate",
-            "label": f"Plate of {objs[objectid]['name']}"})
+            "old": f"стол {self.plate_of_object(objectid)}",
+            "new": "новый печатный стол",
+            "label": f"Печатный стол объекта {objs[objectid]['name']}"})
         return slot
 
     # ------------------------------------- copies, removal, add model
@@ -1868,8 +1895,8 @@ class ProjectSession:
         name = next((o["name"] for o in self.objects()
                      if o["id"] == objectid), objectid)
         return ((50.0, 50.0), (0.0, 0.0),
-                f"The shape of {name} could not be read, so a 50 by 50 "
-                "mm footprint was assumed for it.")
+                f"Не удалось прочитать форму объекта «{name}», поэтому для него "
+                "условно принята площадь 50 × 50 мм.")
 
     def object_footprint(self, objectid):
         """((width, depth), (offset x, offset y), readable) at the
@@ -1898,9 +1925,9 @@ class ProjectSession:
                     or cx + w / 2 > size[0] - margin + 1e-6
                     or cy + d / 2 > size[1] - margin + 1e-6):
                 notes.append(
-                    f"{name} ({w:g} by {d:g} mm) comes closer than "
-                    f"{margin:g} mm to the plate edge, so a brim or "
-                    "skirt may not fit around it.")
+                    f"Объект «{name}» ({w:g} × {d:g} мм) расположен ближе "
+                    f"{margin:g} мм к краю стола. Кайма или юбка могут "
+                    "не поместиться вокруг него.")
         return notes
 
     def removed_ids(self):
@@ -1927,14 +1954,14 @@ class ProjectSession:
 
     def _size_sentence(self, named_sizes, size):
         """The honest arithmetic behind a refusal to arrange."""
-        parts = [f"{n} {w:g} by {d:g} mm" for n, (w, d) in named_sizes]
+        parts = [f"{n}: {w:g} × {d:g} мм" for n, (w, d) in named_sizes]
         widest = sorted((w for _n, (w, _d) in named_sizes), reverse=True)
-        text = ("Footprints: " + "; ".join(parts) + f". The plate is "
-                f"{size[0]:g} by {size[1]:g} mm.")
+        text = ("Размеры занимаемой объектами площади: " + "; ".join(parts)
+                + f". Размер стола: {size[0]:g} × {size[1]:g} мм.")
         if len(widest) >= 2:
             need = widest[0] + widest[1] + geometry.ARRANGE_GAP_MM
-            text += (f" The two widest side by side need {need:g} mm "
-                     f"including {geometry.ARRANGE_GAP_MM:g} mm of air.")
+            text += (f" Для размещения двух самых широких объектов рядом требуется "
+                     f"{need:g} мм, включая зазор {geometry.ARRANGE_GAP_MM:g} мм.")
         return text
 
     def _plan_layout(self, plate_id, members, extra_sizes, spill):
@@ -1944,8 +1971,8 @@ class ProjectSession:
         size = self.plate_size()
         if not size:
             raise ProjectError(
-                "The plate size of this printer profile could not be "
-                "read, so automatic placing is unavailable.")
+                "Не удалось определить размер печатного стола из профиля принтера, "
+                "поэтому автоматическое размещение недоступно.")
         sizes, offsets, notes, named = [], [], [], []
         for o in members:
             (w, d), off, note = self._footprint(o["id"])
@@ -1972,20 +1999,21 @@ class ProjectSession:
                 placements.append((key, spot[0], spot[1]))
             used = max(idx for idx, _s in laid) if laid else 0
             if used:
-                notes.append(f"{used} new plate(s) will be added for what "
-                             "does not fit.")
+                notes.append(f"Для объектов, которые не поместились, "
+                             f"будет добавлено новых столов: {used}.")
         else:
             spots = geometry.arrange_rects(sizes, size[0], size[1],
                                            keepout=keepout)
             if spots is None:
                 raise ProjectError(
-                    f"The {len(sizes)} objects do not all fit on one "
-                    f"plate with {geometry.ARRANGE_GAP_MM:g} mm of air "
-                    "between them. " + self._size_sentence(named, size)
-                    + (" Use the button that spills onto new plates, "
-                       "move some to another plate, or scale something "
-                       "down." if self.supports_plates else
-                       " Remove some, or scale something down."))
+                    f"Все объекты ({len(sizes)}) не помещаются на один "
+                    f"стол с зазором {geometry.ARRANGE_GAP_MM:g} мм между "
+                    "ними. " + self._size_sentence(named, size)
+                    + (" Используйте команду размещения с переносом на "
+                       "новые столы, переместите часть объектов на другой "
+                       "стол или уменьшите их масштаб."
+                       if self.supports_plates else
+                       " Удалите часть объектов или уменьшите их масштаб."))
             placements = [(plate_id, cx, cy) for cx, cy in spots]
         notes.extend(self.edge_notes(
             [(n, s, (cx, cy)) for (n, s), (_k, cx, cy)
@@ -2019,7 +2047,7 @@ class ProjectSession:
             plate_id = plates[0]["id"] if plates else None
         members = self._plate_members(plate_id)
         if not members:
-            raise ProjectError("There is nothing on this plate to "
+            raise ProjectError("На этом столе нет объектов для "
                                "arrange.")
         placements, offsets, notes = self._plan_layout(
             plate_id, members, [], spill=True)
@@ -2033,33 +2061,32 @@ class ProjectSession:
         try:
             count = int(str(count).strip())
         except ValueError:
-            raise ProjectError("The number of copies must be a whole "
-                               "number.")
+            raise ProjectError("Количество копий должно быть целым числом.")
         if count < 1 or count > self.MAX_COPIES:
             raise ProjectError(
-                f"The number of copies must be between 1 and "
-                f"{self.MAX_COPIES}.")
+                f"Количество копий должно быть от 1 до {self.MAX_COPIES}.")
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         if objectid in self.removed_ids():
             raise ProjectError(
-                f"{objs[objectid]['name']} is staged for removal - "
-                "discard that first to copy it.")
+                f"Объект «{objs[objectid]['name']}» уже отмечен для удаления. "
+                "Отмените удаление, прежде чем создавать копии.")
         for c in self.pending:
             if c["kind"] == "copy" and c["objectid"] == objectid:
                 raise ProjectError(
-                    f"Copies of {objs[objectid]['name']} are already "
-                    "staged - save or discard those first.")
+                    f"Для объекта «{objs[objectid]['name']}» уже подготовлено максимально "
+                    "допустимое количество копий. Сначала сохраните или отмените "
+                    "подготовленные изменения.")
         plate_id = self.plate_of_object(objectid)
         plates = self.plates()
         if plate_id is None and len(plates) <= 1:
             plate_id = plates[0]["id"] if plates else None
         if plate_id is None:
             raise ProjectError(
-                f"{objs[objectid]['name']} has no plate membership entry "
-                "in the file. Press Put the objects on their plates on the "
-                "Placement tab first.")
+                f"Для объекта «{objs[objectid]['name']}» в файле не указано, на каком столе он находится. "
+                "Нажмите «Разместить объекты на печатных столах» на вкладке "
+                "«Расположение»." )
         members = self._plate_members(plate_id)
         (w, d), offset, note = self._footprint(objectid)
         name = objs[objectid]["name"]
@@ -2085,9 +2112,9 @@ class ProjectSession:
             "kind": "copy", "objectid": objectid, "count": count,
             "names": copy_names,
             "placements": copy_places, "offset": offset,
-            "old": "1 of it", "new": f"{count} more, placed by arranging"
-            + (f" ({new_plates} on new plates)" if new_plates else ""),
-            "label": f"Copies of {name}"})
+            "old": "один экземпляр", "new": f"ещё {count}; размещены автоматически"
+            + (f" (на новых столах: {new_plates})" if new_plates else ""),
+            "label": f"Копии объекта «{name}»"})
         return count, notes
 
     def stage_remove(self, objectid):
@@ -2096,20 +2123,20 @@ class ProjectSession:
         empty project)."""
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         if objectid in self.removed_ids():
             return False
         if len(objs) - len(self.removed_ids()) <= 1:
             raise ProjectError(
-                f"{objs[objectid]['name']} is the last object; a project "
-                "cannot be saved with no object in it. Add or copy "
-                "something first, or start a new print job instead.")
+                f"«{objs[objectid]['name']}» — последний объект. Нельзя сохранить "
+                "проект без объектов. Сначала добавьте или скопируйте объект "
+                "либо создайте новое задание на печать.")
         self.pending = [c for c in self.pending
                         if c.get("objectid") != objectid]
         self.pending.append({
             "kind": "remove", "objectid": objectid,
-            "old": "in the project", "new": "removed",
-            "label": f"Remove {objs[objectid]['name']}"})
+            "old": "в проекте", "new": "удалён",
+            "label": f"Удалить объект «{objs[objectid]['name']}»"})
         return True
 
     def _staging_dir(self):
@@ -2137,22 +2164,20 @@ class ProjectSession:
         Returns (names, notes)."""
         model_path = Path(str(model_path).strip().strip('"'))
         if not model_path.is_file():
-            raise ProjectError(f"The model file {model_path} was not "
-                               "found.")
+            raise ProjectError(f"Файл модели не найден: {model_path}.")
         if not exe:
-            raise ProjectError("The slicer program path is not set - "
-                               "see Settings.")
+            raise ProjectError("Не указан путь к программе слайсера. Проверьте путь в разделе «Настройки».")
         self._ensure_fresh("adding a model")
         plates = self.plates()
         if plate_id in (None, "all", ""):
             plate_id = plates[0]["id"] if plates else None
         if plate_id is None:
-            raise ProjectError("This project has no plate to add to.")
+            raise ProjectError("В этом проекте нет стола, на который можно добавить модель.")
         source = self._build_import_source(model_path, exe)
         src = self._open_source(source)
         src_objs = src.objects()
         if not src_objs:
-            raise ProjectError("The model file produced no object.")
+            raise ProjectError("Из файла модели не удалось создать объект.")
         members = self._plate_members(plate_id)
         extra, offsets_src = [], []
         for o in src_objs:
@@ -2169,9 +2194,9 @@ class ProjectSession:
             "source_ids": [o["id"] for o in src_objs],
             "names": [o["name"] for o in src_objs],
             "offsets": offsets_src, "placements": new_places,
-            "old": "not in the project",
-            "new": "added and placed by arranging",
-            "label": f"Add {model_path.name}"})
+            "old": "отсутствует в проекте",
+            "new": "добавлен и размещён автоматически",
+            "label": f"Добавить {model_path.name}"})
         return [o["name"] for o in src_objs], notes
 
     def _drop_import_source(self, change):
@@ -2256,7 +2281,7 @@ class ProjectSession:
         model_xml = self._apply_item_transform(
             model_xml, change["objectid"],
             lambda nums: self._transform_step(change, nums),
-            "move to a new plate")
+            "перемещение на новый стол")
         ms_xml = object_ops.move_instance_bambu(
             ms_xml, change["objectid"], pid)
         return model_xml, ms_xml
@@ -2284,7 +2309,7 @@ class ProjectSession:
         """Stage which project filament an object prints with."""
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
-            raise ProjectError(f"No object with id {objectid}.")
+            raise ProjectError(f"Объект с идентификатором {objectid} не найден.")
         old = objs[objectid]["extruder"]
         new = str(filament_number)
         if old == new:
@@ -2295,7 +2320,7 @@ class ProjectSession:
         self._replace_pending(
             lambda c: c["kind"] == "extruder" and c["objectid"] == objectid,
             {"kind": "extruder", "objectid": objectid, "old": old, "new": new,
-             "label": f"Filament used by {objs[objectid]['name']}"},
+             "label": f"Филамент для объекта «{objs[objectid]['name']}»"},
         )
         return True
 
@@ -2308,21 +2333,21 @@ class ProjectSession:
         Studio respects the mapping (hard-won H2C fact).
         """
         if not all(v in ("1", "2") for v in new_map):
-            raise ProjectError("Map values must be 1 (left) or 2 (right).")
+            raise ProjectError("Значениями соответствия должны быть 1 (левое) или 2 (правое).")
         plates = self.plates()
         if plate_id is None:
             plate_id = plates[0]["id"] if plates else None
         elif plate_id not in {p["id"] for p in plates}:
-            raise ProjectError(f"No plate {plate_id} in this project.")
+            raise ProjectError(f"В этом проекте нет стола {plate_id}.")
         old_mode, old_map = self.filament_map(plate_id)
         if old_map == new_map and old_mode == "Manual":
             self.pending = [c for c in self.pending
                             if not (c["kind"] == "filament_map"
                                     and c.get("plate_id") == plate_id)]
             return False
-        label = "Filament to nozzle mapping"
+        label = "Соответствие филаментов соплам"
         if len(plates) > 1:
-            label += f" on plate {plate_id}"
+            label += f" на столе {plate_id}"
         self._replace_pending(
             lambda c: (c["kind"] == "filament_map"
                        and c.get("plate_id") == plate_id),
@@ -2349,7 +2374,7 @@ class ProjectSession:
             ids = self.settings.get("filament_settings_id") or []
             i = filament_index
             if i is None or not (0 <= i < max(len(ids), 1)):
-                raise ProjectError("Which filament slot to change is unclear.")
+                raise ProjectError("Не удалось определить слот филамента для замены.")
             old = ids[i] if i < len(ids) else "(none)"
             if old == name:
                 self.pending = [
@@ -2357,7 +2382,7 @@ class ProjectSession:
                     if not (c["kind"] == "preset" and c["scope"] == "filament"
                             and c.get("filament_index") == i)]
                 return False
-            label = f"Filament {i + 1} preset"
+            label = f"Профиль филамента {i + 1}"
         elif scope == "process":
             old = self.settings.get("print_settings_id", "(none)")
             if old == name:
@@ -2365,7 +2390,7 @@ class ProjectSession:
                                 if not (c["kind"] == "preset"
                                         and c["scope"] == "process")]
                 return False
-            label = "Print profile preset"
+            label = "Профиль печати"
         elif scope == "machine":
             old = self.settings.get("printer_settings_id", "(none)")
             if old == name:
@@ -2373,9 +2398,9 @@ class ProjectSession:
                                 if not (c["kind"] == "preset"
                                         and c["scope"] == "machine")]
                 return False
-            label = "Printer preset"
+            label = "Профиль принтера"
         else:
-            raise ProjectError(f"Unknown preset scope {scope}.")
+            raise ProjectError(f"Неизвестная область профиля: {scope}.")
 
         self._replace_pending(
             lambda c: (c["kind"] == "preset" and c["scope"] == scope
@@ -2560,8 +2585,8 @@ class ProjectSession:
         conflict = self.infill_conflict()
         if conflict:
             notes.append(
-                f"{conflict['pattern'].capitalize()} infill pattern "
-                "doesn't support 100% density.")
+                f"Шаблон заполнения «{conflict['pattern']}» "
+                "не поддерживает плотность 100%.")
         return notes
 
     # ---------------------------------------------------- stale-file guard
@@ -2583,12 +2608,21 @@ class ProjectSession:
 
     def _ensure_fresh(self, doing_what):
         if self.is_stale():
+            doing_words = {
+                "saving": "сохранение",
+                "restoring": "восстановление",
+                "adding a model": "добавление модели",
+                "putting the objects on their plates":
+                    "размещение объектов на печатных столах",
+                "removing the empty plates": "удаление пустых печатных столов",
+            }
+            action = doing_words.get(doing_what, doing_what)
             raise ProjectError(
-                f"The project file changed on disk after AccessSlice "
-                f"read it - probably saved from Bambu Studio. To avoid "
-                f"destroying that newer version, {doing_what} was NOT "
-                "done. Press 'Reload the file from disk' on any editor "
-                "tab to pick up the newer version first."
+                f"Файл проекта изменился на диске после того, как AccessSlice "
+                f"прочитал его. Вероятно, он был сохранён из Bambu Studio. Чтобы не "
+                f"повредить более новую версию, действие «{action}» НЕ "
+                "выполнено. Нажмите «Загрузить файл с диска» на любой вкладке редактора "
+                "и сначала загрузите новую версию."
             )
 
     def reload(self):
@@ -2605,11 +2639,11 @@ class ProjectSession:
         # Meshes and their derived reports belong to the old file.
         self._shape_cache = {}
         self._preflight_cache = {}
-        lines = [f"Reloaded {self.path.name} from disk."]
+        lines = [f"Проект {self.path.name} повторно загружен с диска."]
         if dropped:
             lines.append(
-                f"{len(dropped)} staged change(s) were discarded because "
-                "they described the older version: "
+                f"Отменено подготовленных изменений: {len(dropped)}. Они относились "
+                "к предыдущей версии проекта: "
                 + ", ".join(dropped) + ".")
         return lines
 
@@ -2677,8 +2711,9 @@ class ProjectSession:
             shutil.copy2(self.path, target)
         except OSError as e:
             raise ProjectError(
-                f"Could not write the safety backup ({e}), so nothing "
-                "was changed. Is the folder read-only or the disk full?"
+                f"Не удалось создать резервную копию ({e}), поэтому изменения не "
+                "внесены. Проверьте, не защищена ли папка от записи и "
+                "достаточно ли свободного места на диске."
             )
         self._prune_backups()
         return target
@@ -2700,14 +2735,14 @@ class ProjectSession:
         Returns plain-language result lines.
         """
         if "/" in backup_name or "\\" in backup_name:
-            raise ProjectError("That is not one of this project's backups.")
+            raise ProjectError("Это не резервная копия данного проекта.")
         target = self.backup_dir() / backup_name
         if (not backup_name.startswith(self._backup_marker())
                 or not self._BACKUP_STAMP_RE.search(backup_name)
                 or not target.is_file()):
             raise ProjectError(
-                "That backup was not found - the Backups page shows the "
-                "ones that exist.")
+                "Резервная копия не найдена. Список доступных копий находится на странице «Резервные копии». "
+                "" )
         self._ensure_fresh("restoring")
         undo = self._write_backup("restore")
         dropped = len(self.pending)
@@ -2719,16 +2754,15 @@ class ProjectSession:
             shutil.copy2(undo, self.path)
             self._load()
             raise ProjectError(
-                f"The backup could not be restored ({e}). The project "
-                "is unchanged.")
+                f"Не удалось восстановить резервную копию ({e}). Проект не изменён.")
         lines = [
-            f"Restored the version from {backup_name}.",
-            f"The version you had until now is kept as {undo.name}, so "
-            "this restore can be undone the same way.",
+            f"Восстановлена версия из резервной копии {backup_name}.",
+            f"Предыдущая версия сохранена в файле {undo.name}; "
+            "при необходимости это восстановление можно отменить таким же способом.",
         ]
         if dropped:
-            lines.append(f"{dropped} staged change(s) were discarded - "
-                         "they belonged to the replaced version.")
+            lines.append(f"Отменено подготовленных изменений: {dropped}. "
+                         "Они относились к заменённой версии.")
         return lines
 
     # --------------------------------------------------------------- saving
@@ -2747,7 +2781,7 @@ class ProjectSession:
         Returns a list of plain-language result lines for announcing.
         """
         if not self.pending:
-            return ["No changes to save."]
+            return ["Нет изменений для сохранения."]
         self._ensure_fresh("saving")
 
         model_xml = self.model_xml
@@ -2816,23 +2850,22 @@ class ProjectSession:
             # Most likely the file is locked - Bambu Studio has it open.
             try:
                 shutil.copy2(backup, self.path)
-                restored = ("The original file was restored from the "
-                            "backup, so nothing is lost.")
+                restored = ("Исходный файл восстановлен из "
+                            "резервной копии; данные не потеряны.")
             except OSError:
-                restored = (f"Restoring the backup also failed - the "
-                            f"last good version is still in the "
-                            f"backups folder as {backup.name}.")
+                restored = (f"Не удалось также восстановить резервную копию. Последняя исправная версия находится "
+                            f""
+                            f"в папке резервных копий в файле {backup.name}.")
             raise ProjectError(
-                f"The project file could not be written ({e}). If it is "
-                f"open in Bambu Studio, close it there and save again. "
-                + restored
+                f"Не удалось записать файл проекта ({e}). Если он открыт в Bambu Studio, "
+                f"закройте его там и повторите сохранение. " + restored
             )
         problems = engine.verify(self.path, list(entries.keys()))
         if problems:
             shutil.copy2(backup, self.path)
             raise ProjectError(
-                "Verification failed, so the original file was restored "
-                "untouched. Problems: " + "; ".join(problems)
+                "Проверка не пройдена, поэтому исходный файл восстановлен "
+                "без изменений. Проблемы: " + "; ".join(problems)
             )
 
         count = len(self.pending)
@@ -2842,10 +2875,10 @@ class ProjectSession:
         self._load()  # re-read from disk so the UI shows the saved truth
         plural = "s" if count != 1 else ""
         return [
-            f"Saved and verified: {count} change{plural} written to "
+            f"Сохранено и проверено. Изменений: {count}. Файл: "
             f"{self.path.name}.",
-            f"The previous version is kept in the backups folder as "
-            f"{backup.name} - see the Backups tab.",
+            f"Предыдущая версия сохранена в папке резервных копий: "
+            f"{backup.name}. Подробнее — на вкладке «Резервные копии».",
         ]
 
     # ------------------------------------------------ empty plates
@@ -2931,11 +2964,11 @@ class ProjectSession:
         Nothing moves. Returns plain-language result lines."""
         targets = self._unplaced_targets()
         if not targets:
-            return ["Every object is on a plate."]
+            return ["Все объекты находятся на печатных столах."]
         if self.pending:
             raise ProjectError(
-                "Save or discard the staged changes first (Review "
-                "tab), then put the objects on their plates.")
+                "Сначала сохраните или отмените подготовленные изменения на вкладке «Проверка», "
+                "затем разместите объекты на печатных столах.")
         self._ensure_fresh("putting the objects on their plates")
         names = {o["id"]: o["name"] for o in self.objects()}
         ms_xml = self.ms_xml
@@ -2946,17 +2979,16 @@ class ProjectSession:
         backup = self._write_entries_now(
             entries, "placing objects on plates", keep_backup)
         several = len(self.plates()) > 1
-        lines = ["Put " + ", ".join(
+        lines = ["Размещены объекты: " + ", ".join(
             names.get(oid, oid)
-            + (f" on plate {pid}" if several else "")
+            + (f" на столе {pid}" if several else "")
             for oid, pid in targets.items())
-            + (" on the plate" if not several else "")
-            + ". The file had not listed "
-            + ("it" if len(targets) == 1 else "them")
-            + " on any plate; nothing was moved."]
+            + (" на печатном столе" if not several else "")
+            + ". В файле не было указано их размещение; "
+            + ("объект" if len(targets) == 1 else "объекты")
+            + ". Положение объектов не менялось."]
         if backup:
-            lines.append(f"The previous version is kept in the backups "
-                         f"folder as {backup.name}.")
+            lines.append(f"Предыдущая версия сохранена в папке резервных копий: {backup.name}.")
         return lines
 
     def _write_entries_now(self, entries, reason, keep_backup):
@@ -2969,16 +3001,16 @@ class ProjectSession:
             if backup:
                 shutil.copy2(backup, self.path)
             raise ProjectError(
-                f"The project file could not be written ({e}). If it is "
-                "open in the slicer, close it there and try again. "
-                "Nothing was changed.")
+                f"Не удалось записать файл проекта ({e}). Если проект открыт в "
+                "слайсере, закройте его там и повторите попытку. Изменения "
+                "не внесены.")
         problems = engine.verify(self.path, list(entries.keys()))
         if problems:
             if backup:
                 shutil.copy2(backup, self.path)
             raise ProjectError(
-                "Verification failed, so the original file was restored "
-                "untouched. Problems: " + "; ".join(problems))
+                "Проверка не пройдена, поэтому исходный файл восстановлен "
+                "без изменений. Проблемы: " + "; ".join(problems))
         self._load()
         return backup
 
@@ -3000,19 +3032,19 @@ class ProjectSession:
             placed = self.place_unplaced_objects(keep_backup=keep_backup)
         empty = self.empty_plates()
         if not empty:
-            return placed or ["There are no empty plates to remove."]
+            return placed or ["В проекте нет пустых печатных столов."]
         if self.pending:
             raise ProjectError(
-                "Save or discard the staged changes first (Review "
-                "tab), then remove the empty plates.")
+                "Сначала сохраните или отмените подготовленные изменения на вкладке "
+                "«Проверка», затем удалите пустые печатные столы.")
         self._ensure_fresh("removing the empty plates")
         plates = self.plates()
         if [p["id"] for p in plates] != [str(i) for i in
                                          range(1, len(plates) + 1)]:
             raise ProjectError(
-                "The plates in this file are not numbered 1, 2, 3 and "
-                "so on, so AccessSlice leaves them alone. Delete the "
-                "empty plate in the slicer instead.")
+                "Номера печатных столов в этом файле идут не по порядку, начиная с 1. "
+                "AccessSlice не будет менять такую структуру. Удалите пустой "
+                "стол непосредственно в слайсере.")
         kept = [p for p in plates if p["id"] not in empty]
         stride = self.plate_grid()["stride"]
         count = len(kept)
@@ -3026,10 +3058,9 @@ class ProjectSession:
             old = self.plate_origin(plate["id"])
             if old is None:
                 raise ProjectError(
-                    "The plate layout of this project could not be read "
-                    "reliably, so AccessSlice cannot move the plates "
-                    "after the empty one. Delete the empty plate in "
-                    "the slicer instead.")
+                    "Не удалось надёжно определить расположение печатных столов, поэтому "
+                    "AccessSlice не может переместить столы после пустого. "
+                    "Удалите пустой стол непосредственно в слайсере.")
             new = ((index % cols) * stride, -(index // cols) * stride)
             dx, dy = new[0] - old[0], new[1] - old[1]
             if dx or dy:
@@ -3105,12 +3136,11 @@ class ProjectSession:
         removed = ", ".join(empty)
         plural = "s" if len(empty) != 1 else ""
         lines = placed[:1] + [
-                 f"Removed the empty plate{plural} {removed}. The project "
-                 f"now has {count} plate{'s' if count != 1 else ''}"
-                 + (", numbered again from 1." if count > 1 else ".")]
+                 f"Удалены пустые печатные столы: {removed}. Теперь в проекте "
+                 f"{count} {_ru_count(count, 'стол', 'стола', 'столов')}"
+                 + (", номера столов переназначены начиная с 1." if count > 1 else ".")]
         if backup:
-            lines.append(f"The previous version is kept in the backups "
-                         f"folder as {backup.name}.")
+            lines.append(f"Предыдущая версия сохранена в папке резервных копий: {backup.name}.")
         return lines
 
     # ------------------------------------- preset-diff bookkeeping helpers
@@ -3247,8 +3277,8 @@ class ProjectSession:
         new_xml = engine.ITEM_RE.sub(repl, model_xml)
         if not hit:
             raise ProjectError(
-                f"Could not {what} object {objectid}: its placement "
-                "entry was not found.")
+                f"Не удалось выполнить действие «{what}» для объекта {objectid}: "
+                "в файле не найдена запись о его расположении.")
         return new_xml
 
     def _apply_transform_change(self, model_xml, change):
@@ -3290,8 +3320,8 @@ class ProjectSession:
             plate = re.search(r"[ \t]*<plate>", ms_xml)
             if not plate:
                 raise ProjectError(
-                    "No plate structure found - save the project from "
-                    "Bambu Studio once and try again.")
+                    "В проекте не найдена структура печатных столов. Откройте проект "
+                    "в Bambu Studio, сохраните его и повторите попытку.")
             block = (f'  <object id="{objectid}">\n'
                      f'    <metadata key="{key}" '
                      f'value="{self._xml_attr(change["new"])}"/>\n'
@@ -3341,8 +3371,8 @@ class ProjectSession:
         m = self._plate_block_match(ms_xml, change.get("plate_id"))
         if m is None:
             raise ProjectError(
-                "No plate metadata found - save the project from "
-                "Bambu Studio once so the plate structure exists."
+                "В проекте отсутствуют метаданные печатного стола. Откройте проект "
+                "в Bambu Studio и сохраните его, чтобы структура столов была создана."
             )
         block = m.group(1)
 
@@ -3354,8 +3384,8 @@ class ProjectSession:
                 r'(<metadata key="plater_id" value="[^"]*"/>)', text)
             if not anchor:
                 raise ProjectError(
-                    "No plate metadata found - save the project from "
-                    "Bambu Studio once so the plate structure exists."
+                    "В проекте отсутствуют метаданные печатного стола. Откройте проект "
+                    "в Bambu Studio и сохраните его, чтобы структура столов была создана."
                 )
             return text.replace(
                 anchor.group(1),
@@ -3374,7 +3404,7 @@ class ProjectSession:
         model_xml = self._apply_item_transform(
             model_xml, objectid,
             lambda nums: self._transform_step(change, nums),
-            "move to a plate")
+            "перенос на печатный стол")
 
         inst = None
         for m in re.finditer(r'[ \t]*<model_instance>.*?</model_instance>\n?',
@@ -3385,13 +3415,14 @@ class ProjectSession:
                 break
         if inst is None:
             raise ProjectError(
-                f"Object {objectid} has no plate membership entry - "
-                "save the project from Bambu Studio once and try again.")
+                f"Для объекта {objectid} не найдена запись о принадлежности к "
+                "печатному столу. Откройте проект в Bambu Studio, сохраните "
+                "его и повторите попытку.")
         block_text = inst.group(0).strip()
         ms_xml = ms_xml[:inst.start()] + ms_xml[inst.end():]
         tm = self._plate_block_match(ms_xml, target)
         if tm is None:
-            raise ProjectError(f"No plate {target} in this project.")
+            raise ProjectError(f"В этом проекте нет стола {target}.")
         return model_xml, (ms_xml[:tm.end(1)]
                            + "  " + block_text + "\n  "
                            + ms_xml[tm.end(1):])
@@ -3417,11 +3448,10 @@ def one_plate_copy(project_path, plate_id, target_path):
     plate = next((p for p in session.plates() if p["id"] == str(plate_id)),
                  None)
     if plate is None:
-        raise ProjectError(f"No plate {plate_id} in this project.")
+        raise ProjectError(f"В этом проекте нет стола {plate_id}.")
     if not plate["object_ids"]:
-        raise ProjectError(
-            f"Plate {plate_id} has nothing on it, so there is nothing "
-            "to slice there.")
+        raise EmptyPlateError(
+            f"На печатном столе {plate_id} нет объектов, поэтому нарезать нечего.")
     keep = set(plate["object_ids"])
     others = [o["id"] for o in session.objects() if o["id"] not in keep]
     if others:

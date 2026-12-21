@@ -117,8 +117,8 @@ class SliceJob(engine_driver.SliceJob):
                                 self.out_dir / self.out_name)
                 except Exception as e:  # noqa: BLE001 - told below
                     report = _failure_report(rc, (
-                        "The engine finished but its G-code could not "
-                        f"be collected ({e})."))
+                        "Движок завершил работу, но не удалось получить "
+                        f"G-код ({e})."))
                     report["out_dir"] = str(self.out_dir)
                     self._finish("failed", report)
                     return
@@ -128,8 +128,8 @@ class SliceJob(engine_driver.SliceJob):
                 report = parse_sliced_3mf(out)
             except Exception as e:
                 report = _failure_report(rc, (
-                    "The engine produced a file whose slice "
-                    f"information could not be read ({e})."))
+                    "Движок создал файл, но не удалось прочитать "
+                    f"сведения о нарезке ({e})."))
             report["out_dir"] = str(self.out_dir)
             self._finish("done" if report["ok"] else "failed", report)
             return
@@ -228,7 +228,7 @@ def pack_plates(project, plates_dir, out_path):
         if m:
             found.append((int(m.group(1)), path))
     if not found:
-        raise FileNotFoundError("no plate_N.gcode was written")
+        raise FileNotFoundError("файл G-кода для печатного стола не создан")
     found.sort()
     infos = []
     skip = {f"Metadata/plate_{n}.gcode" for n, _p in found}
@@ -291,13 +291,12 @@ def parse_sliced_3mf(path):
                 slot = f.get("id")
             filaments.append(
                 {"slot": slot, "grams": float(f.get("used_g") or 0.0)})
-        objects = [{"name": o.get("name") or f"object {o.get('id')}",
+        objects = [{"name": o.get("name") or f"Объект {o.get('id')}",
                     "triangles": None}
                    for o in plate.findall("object")]
         warning = ""
         if str(meta.get("outside", "")).lower() == "true":
-            warning = ("Something on this plate ends outside the "
-                       "printable area.")
+            warning = ("Часть объекта на этом столе выходит за пределы области печати.")
         report["plates"].append({
             "id": pid,
             "time_s": time_s,
@@ -309,7 +308,7 @@ def parse_sliced_3mf(path):
         report["total_time_s"] += time_s
         report["total_grams"] += sum(f["grams"] for f in filaments)
         if warning:
-            report["warnings"].append(f"Plate {pid}: {warning}")
+            report["warnings"].append(f"Стол {pid}: {warning}")
     return report
 
 
@@ -339,6 +338,6 @@ def extract_error(log_path, rc):
     # segfault) says nothing at all.
     if meaningful and "start memory info" not in meaningful[-1]:
         return meaningful[-1]
-    return ("The engine stopped without an error message "
+    return ("Движок завершил работу без сообщения об ошибке "
             + (f"(exit code {rc}). " if rc is not None else ". ")
-            + "Its captured output is kept with the run.")
+            + "Полный вывод движка сохранён в журнале этого запуска.")

@@ -114,14 +114,13 @@ class TestStartAndHomeFindings(unittest.TestCase):
     def test_empty_printer_list_explains_itself(self):
         import webui
         html = webui.render_start("Creality Print", [], "")
-        self.assertIn("Which printer is this job for?", html)
-        self.assertIn("No printers are on your Creality Print short "
-                      "list yet", html)
+        self.assertIn("Для какого принтера это задание?", html)
+        self.assertIn("В коротком списке Creality Print пока нет принтеров", html)
 
     def test_home_names_the_active_slicer(self):
         import webui
         html = webui.render_home({}, [], slicer_name="Creality Print")
-        self.assertIn("Active slicer", html)
+        self.assertIn("Активный слайсер", html)
         self.assertIn("Creality Print", html)
 
     def test_home_offers_printer_status_for_lan_backends_only(self):
@@ -133,7 +132,7 @@ class TestStartAndHomeFindings(unittest.TestCase):
         with_lan = webui.render_home({}, [], slicer_name="Creality Print",
                                      printer=True)
         self.assertIn('href="/printer"', with_lan)
-        self.assertIn("Printer status", with_lan)
+        self.assertIn("Состояние принтера", with_lan)
         without = webui.render_home({}, [], slicer_name="Bambu Studio",
                                     printer=False)
         self.assertNotIn('href="/printer"', without)
@@ -153,14 +152,14 @@ class TestPathNormalizing(unittest.TestCase):
             r'"C:\Users\Public\Desktop\Creality Print 7.1.lnk"',
             resolver=lambda p: r"C:\Real\CrealityPrint.exe")
         self.assertEqual(path, r"C:\Real\CrealityPrint.exe")
-        self.assertIn("shortcut", note)
+        self.assertIn("ярлык", note)
 
     def test_unresolvable_shortcut_says_so(self):
         import config_store
         path, note = config_store.normalize_exe_path(
             r"C:\gone.lnk", resolver=lambda p: None)
         self.assertEqual(path, r"C:\gone.lnk")
-        self.assertIn("could not be resolved", note)
+        self.assertIn("не удалось раскрыть", note)
 
     def test_quotes_and_spaces_are_stripped(self):
         import config_store
@@ -190,9 +189,9 @@ class TestCompat(unittest.TestCase):
 
     def test_unverified_series_gets_a_caution(self):
         note = creality_compat.unverified_note(
-            "Creality_Print V8.0.1.100 Release", "This project")
+            "Creality_Print V8.0.1.100 Release", "Этот проект")
         self.assertIn("8.0", note)
-        self.assertIn("not been verified", note)
+        self.assertIn("ещё не сверялся", note)
 
 
 class TestEngine(unittest.TestCase):
@@ -243,8 +242,9 @@ class TestEngine(unittest.TestCase):
         job = creality_engine.SliceJob("exe", self.project)
         job.wait(30)
         self.assertEqual(job.status, "failed")
-        self.assertIn("without an error message",
+        self.assertIn("без сообщения об ошибке",
                       job.report["error_string"])
+        self.assertIn("вывод движка сохранён", job.report["error_string"])
 
     def test_cancel_still_works_through_the_subclass(self):
         self._patch("hang")

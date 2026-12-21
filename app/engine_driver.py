@@ -92,10 +92,10 @@ def manual_map_options(project_path, plate):
         return []
     if len(manual) != len(chosen) or len({tuple(p[2]) for p in manual}) > 1:
         raise ValueError(
-            "These plates choose their nozzles differently (some by "
-            "hand, some automatically, or by hand in different ways), "
-            "and Bambu Studio's command line can only take one choice "
-            "for all of them. Slice the plates one at a time.")
+            "У этих столов сопла выбираются по-разному (часть вручную, "
+            "часть автоматически или вручную по-разному), а командная "
+            "строка Bambu Studio принимает только один выбор для всех. "
+            "Нарежьте столы по одному.")
     if not manual[0][2]:
         return []
     return ["--filament-map-mode", "Manual",
@@ -161,18 +161,21 @@ class SliceJob:
         """One plain-language line for the progress live region."""
         e = self.elapsed()
         if self.status == "running":
-            return (f"Slicing... {e} second{'s' if e != 1 else ''} "
-                    "elapsed.")
+            return (f"Нарезка… прошло {e} "
+                    f"{ru_count(e, 'секунда', 'секунды', 'секунд')}.")
         if self.status == "done":
-            return f"Slicing finished after {e} seconds."
+            return (f"Нарезка завершена за {e} "
+                    f"{ru_count(e, 'секунду', 'секунды', 'секунд')}.")
         if self.status == "cancelled":
-            return "Slicing was cancelled."
+            return "Нарезка отменена."
         if self.status == "timeout":
-            return (f"Slicing gave up after {TIMEOUT_S // 60} minutes - "
-                    "something is wrong; see the report.")
+            minutes = TIMEOUT_S // 60
+            return (f"Нарезка прекращена через {minutes} "
+                    f"{ru_count(minutes, 'минута', 'минуты', 'минут')} — "
+                    "что-то не так; смотрите отчёт.")
         problem = (self.report or {}).get("error_string") or \
-            (self.report or {}).get("problem") or "unknown problem"
-        return f"Slicing failed: {problem}"
+            (self.report or {}).get("problem") or "неизвестная проблема"
+        return f"Нарезка не удалась: {problem}"
 
     # ------------------------------------------------------------ control
 
@@ -223,20 +226,21 @@ class SliceJob:
                     self._process.kill()
                     self._process.wait(timeout=30)
                     self._finish("timeout", {
-                        "problem": "The slicer did not finish within "
-                                   f"{TIMEOUT_S // 60} minutes and was "
-                                   "stopped."})
+                        "problem": "Слайсер не завершил работу за "
+                                   f"{TIMEOUT_S // 60} "
+                                   f"{ru_count(TIMEOUT_S // 60, 'минуту', 'минуты', 'минут')} "
+                                   "и был остановлен."})
                     return
             if self._cancel.is_set():
                 self._finish("cancelled", {
-                    "problem": "Cancelled before the slicer finished."})
+                    "problem": "Отменено, пока слайсер не закончил."})
                 return
             self._finish_from_result()
         except OSError as e:
             self._finish("failed", {
-                "problem": f"The slicer engine could not be started "
-                           f"({e}). Check the slicer path on the "
-                           "Settings page."})
+                "problem": f"Не удалось запустить движок слайсера "
+                           f"({e}). Проверьте путь к слайсеру на "
+                           "странице «Настройки»."})
 
     def _finish_from_result(self):
         """Judge the run by result.json - the exit code lies (GUI app)."""
@@ -245,17 +249,17 @@ class SliceJob:
             raw = json.loads(result_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self._finish("failed", {
-                "problem": "The slicer engine ended without writing its "
-                           "result file, so the outcome is unknown. Its "
-                           f"captured output is in {self.out_dir}."})
+                "problem": "Движок слайсера завершился, не записав файл "
+                           "результата, поэтому исход неизвестен. Его "
+                           f"захваченный вывод находится в {self.out_dir}."})
             return
         report = parse_result(raw)
         report["out_dir"] = str(self.out_dir)
         if report["ok"] and not self.output_file():
             report["ok"] = False
             report["error_string"] = (
-                "The engine reported success but the printable file is "
-                "missing from the output folder.")
+                "Движок сообщил об успехе, но печатного файла нет "
+                "в папке вывода.")
         self._finish("done" if report["ok"] else "failed", report)
 
     def wait(self, timeout=None):
@@ -303,7 +307,7 @@ def parse_result(raw):
         filaments = [{"slot": f.get("id"),
                       "grams": float(f.get("total_used_g") or 0.0)}
                      for f in (p.get("filaments") or [])]
-        objects = [{"name": o.get("name") or f"object {o.get('id')}",
+        objects = [{"name": o.get("name") or f"объект {o.get('id')}",
                     "triangles": o.get("triangle_count")}
                    for o in (p.get("objects") or [])]
         time_s = float(p.get("total_predication") or 0.0)
@@ -319,22 +323,39 @@ def parse_result(raw):
         report["total_time_s"] += time_s
         report["total_grams"] += sum(f["grams"] for f in filaments)
         if warning:
-            report["warnings"].append(f"Plate {p.get('id')}: {warning}")
+            report["warnings"].append(f"Стол {p.get('id')}: {warning}")
     return report
+
+
+def ru_count(n, one, few, many):
+    """1 секунда, 2 секунды, 5 секунд (and the same for any noun)."""
+    try:
+        n_abs = abs(int(n))
+    except (TypeError, ValueError):
+        return many
+    n10, n100 = n_abs % 10, n_abs % 100
+    if n10 == 1 and n100 != 11:
+        return one
+    if 2 <= n10 <= 4 and not 12 <= n100 <= 14:
+        return few
+    return many
 
 
 def friendly_duration(seconds):
     """9862 -> '2 hours 44 minutes'; always words, never a clock face."""
     seconds = int(round(seconds))
     if seconds < 60:
-        return f"{seconds} second{'s' if seconds != 1 else ''}"
+        return (f"{seconds} "
+                f"{ru_count(seconds, 'секунда', 'секунды', 'секунд')}")
     minutes = round(seconds / 60)
     if minutes < 60:
-        return f"{minutes} minute{'s' if minutes != 1 else ''}"
+        return (f"{minutes} "
+                f"{ru_count(minutes, 'минута', 'минуты', 'минут')}")
     hours, minutes = divmod(minutes, 60)
-    text = f"{hours} hour{'s' if hours != 1 else ''}"
+    text = f"{hours} {ru_count(hours, 'час', 'часа', 'часов')}"
     if minutes:
-        text += f" {minutes} minute{'s' if minutes != 1 else ''}"
+        text += (f" {minutes} "
+                 f"{ru_count(minutes, 'минута', 'минуты', 'минут')}")
     return text
 
 

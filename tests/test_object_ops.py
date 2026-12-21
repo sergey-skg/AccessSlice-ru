@@ -90,7 +90,7 @@ class BambuObjectOps(unittest.TestCase):
         self.assertEqual(count, 3)
         change = self.s.pending[-1]
         self.assertEqual(change["kind"], "copy")
-        self.assertEqual(change["label"], "Copies of blind-Benchy.stl")
+        self.assertEqual(change["label"], "Копии объекта «blind-Benchy.stl»")
         self.assertEqual(len(change["placements"]), 3)
         self.s.save()
         objs = self.s.objects()
@@ -266,7 +266,7 @@ class BambuObjectOps(unittest.TestCase):
         with self.assertRaises(ProjectError) as ctx:
             self.s.stage_arrange()
         text = str(ctx.exception)
-        self.assertIn("Footprints:", text)
+        self.assertIn("Размеры занимаемой объектами площади:", text)
         self.assertIn("side by side need", text)
         self.assertIn("spills onto new plates", text)
         # The spill arrange stages one object onto a new plate.
@@ -318,7 +318,7 @@ class BambuObjectOps(unittest.TestCase):
         model.write_bytes(b"solid")
         with self.assertRaises(ProjectError) as ctx:
             self.s.stage_add_model(str(model), "")
-        self.assertIn("Settings", str(ctx.exception))
+        self.assertIn("Настройки", str(ctx.exception))
 
 
 class PrusaObjectOps(unittest.TestCase):
@@ -361,7 +361,7 @@ class PrusaObjectOps(unittest.TestCase):
         with self.assertRaises(ProjectError) as ctx:
             self.s.stage_copy(oid, 1)
         text = str(ctx.exception)
-        self.assertIn("Footprints:", text)
+        self.assertIn("Размеры занимаемой объектами площади:", text)
         self.assertNotIn("new plates", text)
 
     def test_add_model_through_the_fake_export(self):
@@ -465,7 +465,7 @@ class PlacementRoutes(unittest.TestCase):
         self.assertIn('name="copy" value="2"', body)
         self.assertIn('name="remove" value="2"', body)
         self.assertIn('value="new"', body)
-        self.assertIn("A new plate (added when you save)", body)
+        self.assertIn("новый стол (будет добавлен при сохранении)", body)
         self.assertIn('name="arrange_spill"', body)
         self.assertIn('name="addmodel__1"', body)
         self.assertIn('name="add_model" value="1"', body)
@@ -474,18 +474,18 @@ class PlacementRoutes(unittest.TestCase):
         status, headers, _b = request("POST", "/project/placement", {
             "copy": "2", "copies__2": "2", "x__2": "165", "y__2": "160"})
         self.assertEqual(status, 303)
-        self.assertIn("Staged 2 copies of blind-Benchy.stl", msg_of(headers))
+        self.assertIn("Подготовлено копий: 2 для объекта blind-Benchy.stl", msg_of(headers))
         _s, _h, body = request("GET", "/project/review")
-        self.assertIn("Copies of blind-Benchy.stl", body)
-        self.assertIn("2 more, placed by arranging", body)
+        self.assertIn("Копии объекта «blind-Benchy.stl»", body)
+        self.assertIn("ещё 2; размещены автоматически", body)
         _s, _h, body = request("GET", "/project/placement")
-        self.assertIn("2 copies are staged, not saved", body)
+        self.assertIn("Подготовлено копий: 2", body)
 
     def test_bad_copy_count_is_a_message_not_a_crash(self):
         status, headers, _b = request("POST", "/project/placement", {
             "copy": "2", "copies__2": "many"})
         self.assertEqual(status, 303)
-        self.assertIn("Nothing staged", msg_of(headers))
+        self.assertIn("Изменения не подготовлены", msg_of(headers))
         self.assertIn("whole number", msg_of(headers))
 
     def test_remove_refuses_the_last_object_in_words(self):

@@ -40,6 +40,25 @@ import math
 
 import geometry
 
+
+def _ru_word(n, one, few, many):
+    """1 объект, 2 объекта, 5 объектов; дробные — как «2»."""
+    try:
+        number = abs(float(n))
+    except (TypeError, ValueError):
+        return many
+    if number != number or number == float("inf"):
+        return many
+    if abs(number - round(number)) > 1e-6:
+        return few
+    n_abs = int(round(number))
+    n10, n100 = n_abs % 10, n_abs % 100
+    if n10 == 1 and n100 != 11:
+        return one
+    if 2 <= n10 <= 4 and not 12 <= n100 <= 14:
+        return few
+    return many
+
 # Setting keys per slicer family. A value is the key as it appears in
 # the project's settings entry, or a tuple of spellings to try in
 # order (Bambu Studio 2.x: extruder_clearance_max_radius; Creality
@@ -132,7 +151,7 @@ def _mm(value):
 def _names(names):
     if len(names) == 1:
         return names[0]
-    return ", ".join(names[:-1]) + " and " + names[-1]
+    return ", ".join(names[:-1]) + " и " + names[-1]
 
 
 def _area_words(mm2):
@@ -141,29 +160,38 @@ def _area_words(mm2):
         if cm2 >= 10:
             shown = f"{cm2:.0f}"
         else:
-            shown = f"{cm2:.1f}".rstrip("0").rstrip(".")
-        unit = "square centimetre" if shown == "1" else "square centimetres"
-        return f"about {shown} {unit}"
+            shown = f"{cm2:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+        try:
+            number = float(shown)
+        except ValueError:
+            number = cm2
+        unit = ("квадратного сантиметра" if "," in shown else
+                _ru_word(number, "квадратный сантиметр",
+                         "квадратных сантиметра", "квадратных сантиметров"))
+        return f"около {shown} {unit}"
     rounded = max(5, int(round(mm2 / 5.0)) * 5)
-    return f"about {rounded} square millimetres"
+    unit = _ru_word(rounded, "квадратный миллиметр",
+                    "квадратных миллиметра", "квадратных миллиметров")
+    return f"около {rounded} {unit}"
 
 
 def _height_words(lowest, highest):
     lo = max(0, int(round(lowest)))
     hi = max(0, int(round(highest)))
     if hi <= 0:
-        return "right at the plate"
+        return "прямо у стола"
     if lo <= 0:
-        return f"from the plate up to {hi} mm above it"
+        return f"от стола и до {hi} мм над ним"
     if hi - lo <= 1:
-        return f"about {lo} mm above the plate"
-    return f"between {lo} and {hi} mm above the plate"
+        return f"примерно на {lo} мм над столом"
+    return f"между {lo} и {hi} мм над столом"
 
 
 def _flattest_words(degrees):
     if degrees < 1.0:
-        return "fully horizontal"
-    return f"at {degrees:.0f} degrees from horizontal"
+        return "полностью горизонтальна"
+    unit = _ru_word(degrees, "градус", "градуса", "градусов")
+    return f"под углом {degrees:.0f} {unit} к горизонтали"
 
 
 def _cache(session):
@@ -296,26 +324,29 @@ def support_warnings(session, keys=ORCA_FAMILY_KEYS):
             continue
         where = ""
         if len(plates) > 1 and obj["id"] in plate_of:
-            where = f" (plate {plate_of[obj['id']]})"
+            where = f" (Стол {plate_of[obj['id']]})"
         if from_file:
-            rule = (f"less than {threshold:g} degrees from horizontal, "
-                    "your overhang angle threshold")
+            unit = _ru_word(threshold, "градус", "градуса", "градусов")
+            rule = (f"менее чем на {threshold:g} {unit} от горизонтали — "
+                    "ваш порог угла свеса")
         else:
-            rule = (f"less than {threshold:g} degrees from horizontal, "
-                    "the usual rule of thumb because the project's "
-                    "threshold could not be read")
+            unit = _ru_word(threshold, "градус", "градуса", "градусов")
+            rule = (f"менее чем на {threshold:g} {unit} от горизонтали — "
+                    "обычное правило, потому что порог проекта "
+                    "прочитать не удалось")
         found.append({
             "check": "supports",
             "objectid": obj["id"],
             "text": (
-                f"{obj['name']}{where}: supports are off, but "
-                f"{_area_words(report['area'])} of it faces downward at "
-                f"{rule}, with nothing underneath. The flattest part is "
+                f"{obj['name']}{where}: поддержки выключены, но "
+                f"{_area_words(report['area'])} обращено вниз "
+                f"{rule}, и под этим ничего нет. Самая плоская часть "
                 f"{_flattest_words(report['flattest'])}, "
                 f"{_height_words(report['lowest'], report['highest'])}. "
-                "The slicer would put supports there if supports were "
-                "on - see the Support tab - unless you know these are "
-                "short bridges the printer can span."),
+                "Слайсер поставил бы туда поддержки, если бы они были "
+                "включены — см. вкладку «Поддержки», — если только вы не "
+                "знаете, что это короткие мосты, которые принтер может "
+                "перекрыть."),
         })
     return found
 
@@ -381,11 +412,12 @@ def clearance_warnings(session, keys=ORCA_FAMILY_KEYS):
                 found.append({
                     "check": "lid", "objectid": o["id"],
                     "text": (
-                        f"{o['name']}: {_mm(o['height'])} mm tall, but "
-                        "by-object printing on this printer allows at "
-                        f"most {_mm(lid)} mm - the printhead's clearance "
-                        "to the lid. Print by layer (Others tab, print "
-                        "sequence), or lower or lay down the object.")})
+                        f"{o['name']}: высота {_mm(o['height'])} мм, но "
+                        "печать по объектам на этом принтере допускает "
+                        f"не более {_mm(lid)} мм — просвет печатающей "
+                        "головки до крышки. Печатайте по слоям (вкладка "
+                        "«Прочее», последовательность печати) либо "
+                        "опустите или положите объект.")})
 
     def same_band(a, b):
         return (a["plate"] == b["plate"]
@@ -410,32 +442,43 @@ def clearance_warnings(session, keys=ORCA_FAMILY_KEYS):
                 found.append({
                     "check": "rod", "objectid": a["id"],
                     "text": (
-                        f"{a['name']} and {b['name']} are both taller "
-                        f"than the {_mm(rod)} mm clearance under the "
-                        f"printhead's gantry rod ({_mm(a['height'])} and "
-                        f"{_mm(b['height'])} mm) and share the same "
-                        "front-to-back band, so with by-object printing "
-                        "the rod would hit whichever is finished first. "
-                        "Move them apart front to back, or print by "
-                        "layer (Others tab, print sequence).")})
+                        f"{a['name']} и {b['name']} оба выше просвета "
+                        f"{_mm(rod)} мм под портальной штангой печатающей "
+                        f"головки ({_mm(a['height'])} и "
+                        f"{_mm(b['height'])} мм) и стоят в одной полосе "
+                        "спереди назад, поэтому при печати по объектам "
+                        "штанга ударит тот, который закончится первым. "
+                        "Раздвиньте их спереди назад или печатайте по "
+                        "слоям (вкладка «Прочее», последовательность "
+                        "печати).")})
             if short_others:
-                verb = "lies" if len(short_others) == 1 else "lie"
-                if dist:
-                    band = f"{verb} within {_mm(dist)} mm of it front to back"
+                if len(short_others) == 1:
+                    if dist:
+                        band = (f"который находится в пределах "
+                                f"{_mm(dist)} мм от него спереди назад")
+                    else:
+                        band = ("который занимает тот же диапазон "
+                                "спереди назад")
                 else:
-                    band = f"{verb} over the same front-to-back range"
+                    if dist:
+                        band = (f"которые находятся в пределах "
+                                f"{_mm(dist)} мм от него спереди назад")
+                    else:
+                        band = ("которые занимают тот же диапазон "
+                                "спереди назад")
                 found.append({
                     "check": "rod", "objectid": a["id"],
                     "text": (
-                        f"{a['name']} is {_mm(a['height'])} mm tall, more "
-                        f"than the {_mm(rod)} mm clearance under the "
-                        "printhead's gantry rod. With by-object printing "
-                        "the rod would hit it while printing "
+                        f"{a['name']} имеет высоту {_mm(a['height'])} мм, "
+                        f"больше просвета {_mm(rod)} мм под портальной "
+                        "штангой печатающей головки. При печати по "
+                        "объектам штанга ударит его, пока печатается "
                         f"{_names([b['name'] for b in short_others])}, "
-                        f"which {band} - unless {a['name']} is printed "
-                        "last. Move them apart front to back, print "
-                        f"{a['name']} last (Others tab, print order), or "
-                        "print by layer.")})
+                        f"{band} — если только {a['name']} не печатается "
+                        "последним. Раздвиньте их спереди назад, "
+                        f"печатайте {a['name']} последним (вкладка "
+                        "«Прочее», порядок печати) или печатайте по "
+                        "слоям.")})
 
     # RADIUS
     if radius is not None:
@@ -446,18 +489,18 @@ def clearance_warnings(session, keys=ORCA_FAMILY_KEYS):
                 gap = geometry.hull_gap(a["hull"], b["hull"])
                 if gap is None or gap >= radius - 1e-6:
                     continue
-                apart = ("touch or overlap" if gap < 0.5
-                         else f"are only {_mm(gap)} mm apart")
+                apart = ("касаются или перекрываются" if gap < 0.5
+                         else f"находятся всего в {_mm(gap)} мм друг от друга")
                 found.append({
                     "check": "radius", "objectid": a["id"],
                     "text": (
-                        f"{a['name']} and {b['name']} {apart}, but "
-                        "by-object printing on this printer needs at "
-                        f"least {_mm(radius)} mm between objects - the "
-                        "printhead's clearance radius - or it would hit "
-                        "the finished one. Move them apart (Placement "
-                        "tab), or print by layer (Others tab, print "
-                        "sequence).")})
+                        f"{a['name']} и {b['name']} {apart}, но печать "
+                        "по объектам на этом принтере требует не менее "
+                        f"{_mm(radius)} мм между объектами — радиус "
+                        "просвета печатающей головки, — иначе она ударит "
+                        "уже готовый. Раздвиньте их (вкладка "
+                        "«Расположение») или печатайте по слоям (вкладка "
+                        "«Прочее», последовательность печати).")})
     return found
 
 
@@ -504,29 +547,30 @@ def placement_warnings(session, keys=ORCA_FAMILY_KEYS):
             found.append({
                 "check": "floating", "objectid": obj["id"],
                 "text": (
-                    f"{name} floats {_mm(bb[2])} mm above the plate: its "
-                    "lowest point is not on the plate, so its first "
-                    "layers would print in the air. Auto-orient it on "
-                    "the Placement tab - that sets it down onto the "
-                    "plate - or open the project in the slicer, which "
-                    "drops objects onto the plate.")})
+                    f"{name} парит на {_mm(bb[2])} мм над столом: нижняя "
+                    "точка не на столе, поэтому первые слои печатались бы "
+                    "в воздухе. Сделайте автоориентацию на вкладке "
+                    "«Расположение» — она опустит объект на стол — или "
+                    "откройте проект в слайсере, который сам кладёт "
+                    "объекты на стол.")})
         elif bb[2] < -FLOAT_MM:
             found.append({
                 "check": "sunk", "objectid": obj["id"],
                 "text": (
-                    f"{name} sinks {_mm(-bb[2])} mm into the plate: "
-                    "everything below the plate is cut off and the "
-                    "print starts with a flat slice through the object. "
-                    "Auto-orient it on the Placement tab - that sets it "
-                    "down onto the plate - or open the project in the "
-                    "slicer, which drops objects onto the plate.")})
+                    f"{name} уходит на {_mm(-bb[2])} мм в стол: всё ниже "
+                    "стола отрезается, и печать начинается плоским срезом "
+                    "через объект. Сделайте автоориентацию на вкладке "
+                    "«Расположение» — она поставит объект на стол — или "
+                    "откройте проект в слайсере, который сам кладёт "
+                    "объекты на стол.")})
         if max_h is not None and bb[5] > max_h + 1e-6:
             found.append({
                 "check": "too_tall", "objectid": obj["id"],
                 "text": (
-                    f"{name} reaches {_mm(bb[5])} mm, but this printer "
-                    f"prints up to {_mm(max_h)} mm. Scale it down "
-                    "(Placement tab), lay it down, or split it.")})
+                    f"{name} достигает {_mm(bb[5])} мм, а этот принтер "
+                    f"печатает до {_mm(max_h)} мм. Уменьшите масштаб "
+                    "(вкладка «Расположение»), положите объект или "
+                    "разрежьте его.")})
         if raft > 0 or height <= TINY_CONTACT_MIN_H or bb[2] > FLOAT_MM:
             continue
         report = object_overhang(session, obj["id"], DEFAULT_THRESHOLD_DEG)
@@ -541,34 +585,37 @@ def placement_warnings(session, keys=ORCA_FAMILY_KEYS):
         if not tiny and not lever:
             continue
         if brim == "no_brim":
-            fix = "Add a brim (Adhesion tab)."
+            fix = "Добавьте кайму (вкладка «Адгезия»)."
         elif brim == "auto_brim":
-            fix = ("The brim is set to automatic, so the slicer may add "
-                   "one - an outer brim set by hand (Adhesion tab) "
-                   "makes sure.")
+            fix = ("Кайма задана как автоматическая, поэтому слайсер "
+                   "может добавить её — внешняя кайма, заданная вручную "
+                   "(вкладка «Адгезия»), гарантирует это.")
         else:
-            fix = ("A brim is already on - a raft (Adhesion tab) holds "
-                   "better.")
+            fix = ("Кайма уже включена — подложка (вкладка «Адгезия») "
+                   "держит лучше.")
         if tiny:
             found.append({
                 "check": "contact", "objectid": obj["id"],
                 "text": (
-                    f"{name} stands on only {_area_words(contact)} of "
-                    f"plate (its outline covers {_area_words(outline)}) "
-                    f"and is {_mm(height)} mm tall: a small foot that can "
-                    f"come loose mid-print. {fix} Or auto-orient the "
-                    "object on the Placement tab so a bigger flat side "
-                    "lies down.")})
+                    f"{name} опирается на площадь {_area_words(contact)} стола "
+                    f"(контур занимает {_area_words(outline)}) "
+                    f"и имеет высоту {_mm(height)} мм: маленькая опора, "
+                    "которая может оторваться в середине печати. "
+                    f"{fix} Или сделайте автоориентацию на вкладке "
+                    "«Расположение», чтобы вниз легла большая плоская "
+                    "сторона.")})
         else:
             ratio = height / math.sqrt(contact)
+            times = _ru_word(ratio, "раз", "раза", "раз")
             found.append({
                 "check": "lever", "objectid": obj["id"],
                 "text": (
-                    f"{name} is {_mm(height)} mm tall on a foot of "
-                    f"{_area_words(contact)} - about {ratio:.0f} times "
-                    "taller than its foot is wide. A tall thin part sways "
-                    "as the printhead passes and can snap off mid-print. "
-                    f"{fix} Printing it slower helps too.")})
+                    f"{name} имеет высоту {_mm(height)} мм на опоре "
+                    f"{_area_words(contact)} — примерно в {ratio:.0f} "
+                    f"{times} выше, чем ширина опоры. Высокая тонкая "
+                    "деталь раскачивается, когда проходит печатающая "
+                    "головка, и может отломиться в середине печати. "
+                    f"{fix} Более медленная печать тоже помогает.")})
     return found
 
 
@@ -594,17 +641,20 @@ def spiral_warnings(session, keys=ORCA_FAMILY_KEYS):
             continue
         if by_object.get(plate_id, by_object[None]):
             continue   # the clearance rules take over
-        where = (f"plate {plate_id}" if len(plates) > 1 and plate_id
-                 else "the plate")
+        where = (f"Стол {plate_id}" if len(plates) > 1 and plate_id
+                 else "стол")
+        n = len(names)
         found.append({
             "check": "spiral", "objectid": None,
             "text": (
-                f"Spiral vase mode is on, but {where} holds {len(names)} "
-                f"objects ({_names(names)}) printed by layer. A vase is "
-                "one continuous spiral, so the slicer refuses several "
-                "objects at once. Keep one object per plate, or print by "
-                "object (Others tab, print sequence) - then the clearance "
-                "rules apply.")})
+                f"Режим спиральной вазы включён, но {where} содержит "
+                f"{n} {_ru_word(n, 'объект', 'объекта', 'объектов')} "
+                f"({_names(names)}), которые печатаются по слоям. Ваза — "
+                "одна непрерывная спираль, поэтому слайсер отказывается "
+                "печатать несколько объектов сразу. Оставьте по одному "
+                "объекту на стол или печатайте по объектам (вкладка "
+                "«Прочее», последовательность печати) — тогда действуют "
+                "правила просвета.")})
     return found
 
 
